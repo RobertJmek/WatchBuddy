@@ -20,11 +20,12 @@ const rise = (step: number) => FadeInDown.duration(450).delay(step * 80).easing(
 const SAMPLES = [
   { head: 'Ana replied to your review on Dune', body: '“That ending though.”' },
   { head: null, body: 'Ana and 3 others liked your review on Dune' },
+  { head: 'Your week: 5 episodes, 1 movie', body: 'Watched anything else? Add it before the week ends.' },
 ];
 
 /**
  * A new account's notification step, between the profile step and the
- * tutorial (ADR 0039). Our own explanation comes first and the system prompt
+ * tutorial (ADR 0039; the weekly sample is ADR 0040). Our own explanation comes first and the system prompt
  * only after "Turn on": iOS asks once, ever, so the one ask should come with the
  * reason. A phone that has already answered skips straight past it.
  */
@@ -71,7 +72,7 @@ export default function AllowNotificationsScreen() {
         <Intro
           entering={rise(0)}
           title="Notifications"
-          body="Know when someone replies to your review or follows you. You can change this later."
+          body="Know when someone replies to your review or follows you, and get a short recap every Sunday. You can change this later."
         />
         {/* What a notification will look like — the reason to say yes. */}
         <View
@@ -99,7 +100,7 @@ export default function AllowNotificationsScreen() {
         </View>
       </View>
 
-      <BottomBar entering={rise(3)}>
+      <BottomBar entering={rise(SAMPLES.length + 1)}>
         <BarButton title="Turn on notifications" onPress={turnOn} busy={busy} />
       </BottomBar>
     </ThemedView>

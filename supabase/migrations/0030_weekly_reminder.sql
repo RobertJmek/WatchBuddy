@@ -4,14 +4,14 @@
 -- on gets one push about their week: a recap, the next episode of a show they're
 -- watching, or what the people they follow logged (weighted 50/25/25 among the
 -- ones that apply, never the same one two Sundays running), else a generic line.
--- A tap opens the app's "Your week" screen (`/your-week`).
+-- A tap opens the app's "Your week" screen (`/your-week`), whose data comes from
+-- get_your_week().
 --
 --   pg_cron (hourly, Sun + Mon UTC) → send_weekly_reminders() → pg_net → Expo
 --
 -- Backward compatible (rule 0): new columns, a new table, a new three-argument
 -- overload of register_push_token (the two-argument one is untouched, and a call
--- with two named arguments still resolves to it), two new functions and a cron
--- job. Builds up to 1.33.0 never send a time zone, and a token without one is
+-- with two named arguments still resolves to it), new functions and a cron job. Builds up to 1.33.0 never send a time zone, and a token without one is
 -- never sent the reminder: no switch for it there, no Android channel.
 
 -- Supabase's documented install (docs/guides/cron/install). Schedules are in UTC.
@@ -80,6 +80,124 @@ create table public.weekly_reminders (
 alter table public.weekly_reminders enable row level security;
 revoke all on public.weekly_reminders from anon, authenticated;
 
+-- --- up next ------------------------------------------------------------
+-- For each series in the user's Watching list: the first aired episode after the
+-- furthest one they've seen, if they haven't seen it. Air dates come from cached
+-- episodes, so a season nobody opened can't supply one. Used by the reminder's
+-- "show" variant and the Your week screen.
+create function public.next_episodes(p_user uuid, p_today date)
+returns table (
+  title_id       uuid,
+  last_at        timestamptz,
+  episode_id     uuid,
+  season_number  integer,
+  episode_number integer,
+  episode_name   text
+)
+language sql
+stable
+set search_path = public
+as $$
+  select w.title_id, w.last_at, nx.id, nx.season_number, nx.episode_number, nx.name
+    from (select ew.title_id,
+                 max(ew.watched_at) as last_at,
+                 max(array[e.season_number, e.episode_number]) as furthest
+            from episode_watches ew
+            join episodes e on e.id = ew.episode_id
+           where ew.user_id = p_user
+             and exists (select 1 from library_items li
+                          where li.user_id = p_user and li.title_id = ew.title_id
+                            and li.status = 'watching')
+           group by ew.title_id) w
+    cross join lateral (
+      select e.id, e.season_number, e.episode_number, e.name
+        from episodes e
+       where e.title_id = w.title_id
+         and e.season_number >= 1
+         and e.air_date <= p_today
+         and array[e.season_number, e.episode_number] > w.furthest
+         and not exists (select 1 from episode_watches x
+                          where x.user_id = p_user and x.episode_id = e.id)
+       order by e.season_number, e.episode_number
+       limit 1) nx
+$$;
+
+revoke execute on function public.next_episodes(uuid, date) from public, anon, authenticated;
+
+-- --- the Your week screen -----------------------------------------------
+-- Everything the screen shows about the caller's own week, in one call:
+-- {from, episodes, movies, watching: [≤ 10, most recent first], log: [≤ 20
+-- distinct titles, latest first]}. p_tz = the phone's time zone; the week starts
+-- Monday 00:00 there, as in the Diary.
+create function public.get_your_week(p_tz text)
+returns jsonb
+language plpgsql
+stable
+security definer set search_path = public
+as $$
+declare
+  me        uuid := auth.uid();
+  local_now timestamp;
+  week_from timestamptz;
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if p_tz is null or char_length(p_tz) > 64 then
+    raise exception 'invalid time zone' using errcode = '22023';
+  end if;
+  begin
+    local_now := now() at time zone p_tz;
+  exception when others then
+    raise exception 'invalid time zone' using errcode = '22023';
+  end;
+  week_from := date_trunc('week', local_now) at time zone p_tz;
+
+  return jsonb_build_object(
+    'from', week_from,
+    'episodes', (select count(*) from episode_watches
+                  where user_id = me and watched_at >= week_from),
+    'movies', (select count(*) from movie_watches
+                where user_id = me and watched_at >= week_from),
+    'watching', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'title_id',       n.title_id,
+               'tmdb_id',        t.tmdb_id,
+               'title',          t.title,
+               'poster_path',    t.poster_path,
+               'episode_id',     n.episode_id,
+               'season_number',  n.season_number,
+               'episode_number', n.episode_number,
+               'episode_name',   n.episode_name)
+             order by n.last_at desc)
+        from (select * from next_episodes(me, local_now::date)
+               order by last_at desc limit 10) n
+        join titles t on t.id = n.title_id), '[]'::jsonb),
+    'log', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'title_id',    t.id,
+               'tmdb_id',     t.tmdb_id,
+               'media_type',  t.media_type,
+               'title',       t.title,
+               'poster_path', t.poster_path)
+             order by w.last_at desc)
+        from (select x.title_id, max(x.watched_at) as last_at
+                from (select title_id, watched_at from episode_watches
+                       where user_id = me and watched_at >= week_from
+                      union all
+                      select title_id, watched_at from movie_watches
+                       where user_id = me and watched_at >= week_from) x
+               group by x.title_id
+               order by last_at desc
+               limit 20) w
+        join titles t on t.id = w.title_id), '[]'::jsonb)
+  );
+end;
+$$;
+
+revoke execute on function public.get_your_week(text) from public, anon;
+grant execute on function public.get_your_week(text) to authenticated;
+
 -- --- the message ---------------------------------------------------------
 -- The week's push for one user: {variant, title, body}. p_from = Monday 00:00 in
 -- their time zone, p_today = their local date. Reads only; the caller records it.
@@ -124,34 +242,12 @@ begin
     cands := array_append(cands, 'recap');
   end if;
 
-  -- Show: of the series in Watching, the one watched most recently that has an
-  -- aired, unwatched episode after the furthest one they've seen. Air dates come
-  -- from cached episodes, so a season nobody opened can't qualify.
-  select t.title, nx.season_number, nx.episode_number
+  -- Show: the Watching series they watched most recently that has a next episode.
+  select t.title, n.season_number, n.episode_number
     into show
-    from (select ew.title_id,
-                 max(ew.watched_at) as last_at,
-                 max(array[e.season_number, e.episode_number]) as furthest
-            from episode_watches ew
-            join episodes e on e.id = ew.episode_id
-           where ew.user_id = p_user
-             and exists (select 1 from library_items li
-                          where li.user_id = p_user and li.title_id = ew.title_id
-                            and li.status = 'watching')
-           group by ew.title_id) w
-    cross join lateral (
-      select e.season_number, e.episode_number
-        from episodes e
-       where e.title_id = w.title_id
-         and e.season_number >= 1
-         and e.air_date <= p_today
-         and array[e.season_number, e.episode_number] > w.furthest
-         and not exists (select 1 from episode_watches x
-                          where x.user_id = p_user and x.episode_id = e.id)
-       order by e.season_number, e.episode_number
-       limit 1) nx
-    join titles t on t.id = w.title_id
-   order by w.last_at desc
+    from next_episodes(p_user, p_today) n
+    join titles t on t.id = n.title_id
+   order by n.last_at desc
    limit 1;
   if show.title is not null then
     cands := array_append(cands, 'show');

@@ -24,10 +24,11 @@ const ROWS: { key: keyof PushSettings; label: string; note: string }[] = [
   { key: 'replies', label: 'Replies', note: 'Someone replies to your review or comment' },
   { key: 'likes', label: 'Likes', note: 'At most one per review an hour' },
   { key: 'follows', label: 'New followers', note: 'At most one an hour' },
+  { key: 'weekly', label: 'Weekly reminder', note: 'Sunday evening: what you watched this week' },
 ];
 
 /**
- * Which notifications reach this phone (ADR 0039). The switches belong to the
+ * Which notifications reach this phone (ADR 0039, 0040). The switches belong to the
  * phone, next to the system permission they depend on: without it there is
  * nothing to switch, so the screen offers to turn it on (or opens Settings once
  * the system has said no — iOS never asks twice).
@@ -77,7 +78,7 @@ export default function NotificationSettingsScreen() {
         ? "Couldn't load your notification settings. Check your connection and try again."
         : granted
           ? 'Choose what reaches this phone.'
-        : 'Get a notification when someone replies, likes your review or follows you.';
+        : 'Get a notification when someone replies, likes your review or follows you, and a short recap every Sunday.';
 
   return (
     <ThemedView style={styles.container}>

@@ -3,12 +3,14 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { deviceTimeZone } from '@/lib/stats';
 import { supabase } from '@/lib/supabase';
 import { deleteMine, selectMine, updateMine } from '@/lib/viewer';
 
 /**
  * Push notifications (ADR 0039). The server decides what to send: every row
- * the notification triggers write goes out as a push (migration 0029). This
+ * the notification triggers write goes out as a push (migration 0029), plus the
+ * Sunday weekly reminder (ADR 0040, migration 0030). This
  * module only asks for permission, hands the server this phone's token, keeps
  * the icon badge in step with the unread count and opens what a tap points at.
  */
@@ -25,7 +27,7 @@ export const pushSupported = Platform.OS === 'ios' || Platform.OS === 'android';
 
 export type PushPermission = 'unsupported' | 'undetermined' | 'denied' | 'granted';
 
-export type PushSettings = { replies: boolean; likes: boolean; follows: boolean };
+export type PushSettings = { replies: boolean; likes: boolean; follows: boolean; weekly: boolean };
 
 if (pushSupported) {
   // With the app open the Feed badge already updates live: no banner, no sound.
@@ -48,6 +50,10 @@ async function ensureChannels() {
     Notifications.setNotificationChannelAsync('likes', { name: 'Likes', importance: I.DEFAULT }),
     Notifications.setNotificationChannelAsync('follows', {
       name: 'New followers',
+      importance: I.DEFAULT,
+    }),
+    Notifications.setNotificationChannelAsync('weekly', {
+      name: 'Weekly reminder',
       importance: I.DEFAULT,
     }),
   ]);
@@ -91,6 +97,8 @@ async function register() {
   const { error } = await supabase.rpc('register_push_token', {
     p_token: await deviceToken(),
     p_platform: Platform.OS,
+    // Its presence is what makes this phone eligible for the weekly reminder (0030).
+    p_tz: deviceTimeZone(),
   });
   if (error) throw error;
 }
@@ -134,7 +142,7 @@ export async function unregisterPush() {
 
 /** This phone's switches; null when it isn't registered. */
 export async function getPushSettings(): Promise<PushSettings | null> {
-  const { q } = await selectMine('push_tokens', 'replies, likes, follows');
+  const { q } = await selectMine('push_tokens', 'replies, likes, follows, weekly');
   const { data, error } = await q.eq('token', await deviceToken()).maybeSingle();
   if (error) throw error;
   return (data as PushSettings | null) ?? null;
@@ -151,8 +159,9 @@ export function setAppBadge(count: number) {
   if (pushSupported) Notifications.setBadgeCountAsync(count).catch(() => {});
 }
 
-// Only the two places a notification row can open; anything else in `data` is ignored.
-const PUSH_URL = /^\/(review|user)\/[0-9a-f-]{36}$/;
+// The two places a notification row can open, and the weekly reminder's screen;
+// anything else in `data` is ignored.
+const PUSH_URL = /^\/((review|user)\/[0-9a-f-]{36}|your-week)$/;
 
 /**
  * Opens what a tapped push points at — the same screen its in-app row opens.
