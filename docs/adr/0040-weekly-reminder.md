@@ -1,6 +1,6 @@
 # ADR 0040 — Weekly reminder
 
-**Status:** accepted (planned) · migration 0030 + a new app build
+**Status:** accepted · migration 0030 + a new app build
 
 ## Context
 
@@ -26,8 +26,8 @@ Trakt have no "log your week" reminder that we could find.
   2. **Show** (a Watching series with an aired, unwatched episode in our cached
      episodes; the most recently watched one): "Still watching Severance?" /
      "Up next: S2 E4. Log it in a few taps."
-  3. **Friends** (logged nothing; someone they follow logged ≥ 1 title, blocks in
-     either direction excluded; the most active one is named, display name else
+  3. **Friends** (someone they follow logged ≥ 1 title, blocks in either
+     direction excluded; it competes with the recap in the draw; the most active one is named, display name else
      @username): "What did you watch this week?" / "Ana and 2 others logged 6
      titles. What about you?" Titles = distinct movies and series.
   4. **Generic**, rotating a → b → c week to week: "What did you watch this
@@ -49,10 +49,10 @@ Trakt have no "log your week" reminder that we could find.
   one stays as is). A token with no time zone (1.33.0) is never sent the reminder,
   so it can't land without a switch or in Android's fallback channel. Updating
   enrolls the user on the first start; a switch turned off stays off.
-- **Sending:** `pg_cron` runs hourly on Sundays (UTC Saturday–Monday covers every
-  zone) and picks users whose most recently used phone is at 19:00 local and who
-  haven't had this week's push; messages go through `pg_net` to Expo, ≤ 100 per
-  request, the same Vault access token as 0029. One variant per user, sent to all
+- **Sending:** `pg_cron` runs hourly on Sundays and Mondays UTC (Sunday 19:00
+  local falls there in every zone) and picks users whose most recently used phone
+  is in Sunday 19:00–21:59 local (later hours only catch a missed run) and who
+  haven't had this week's push; messages go through `pg_net` to Expo, one request per user, the same Vault access token as 0029. One variant per user, sent to all
   their tokens with `weekly` on.
 
 ## Consequences
