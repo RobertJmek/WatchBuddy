@@ -4,7 +4,7 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Stack, useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -56,7 +56,9 @@ function formatDay(d: Date) {
 export default function DiaryScreen() {
   const bottomGap = useBottomGap();
   const c = useTheme();
-  const [period, setPeriod] = useState<DiaryPeriod>('all');
+  // Your week's "Watched this week" opens the Diary on this week (ADR 0040).
+  const params = useLocalSearchParams<{ period?: string }>();
+  const [period, setPeriod] = useState<DiaryPeriod>(params.period === 'week' ? 'week' : 'all');
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const term = useDebouncedValue(query.trim().toLowerCase(), 250);

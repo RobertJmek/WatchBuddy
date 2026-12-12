@@ -77,7 +77,7 @@ export type RawStats = {
   };
 };
 
-function deviceTimeZone(): string {
+export function deviceTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {

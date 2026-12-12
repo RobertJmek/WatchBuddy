@@ -101,6 +101,11 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   reaches your phone, in the same words; tapping one opens the review or profile. Likes and
   follows are grouped and sent at most once an hour per review. Switch replies, likes and new
   followers on or off in **Profile → Notifications**.
+- **Weekly reminder** — Sunday at 19:00 on your phone's clock, one push about your week: a
+  recap of what you logged, the next episode of a show you're watching, or what the people you
+  follow have been watching. Tapping it opens **Your week**: your numbers, a card per show
+  with its next episode and a Log button, what each friend watched, and this week's posters.
+  A fourth switch in **Profile → Notifications** turns it off.
 - **Asymmetric follow** — follow anyone instantly; see follower / following counts and lists.
 - **Public profiles** (`/user/[id]`) — avatar, bio, follower counts, a compact stats summary,
   a **taste summary** (top genres + favorite directors), and **Watching now / Favorites /
@@ -165,7 +170,8 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
 **Data model (Postgres):** a shared catalog cache (`titles`, `seasons`, `episodes`, `genres`,
 `people`, `credits`, `networks`) plus per-user, RLS-isolated data (`profiles`, `follows`,
 `library_items`, `episode_watches`, `movie_watches`, `ratings`, `review_likes`, `review_replies`,
-`notifications`, `push_tokens`, `blocks`, `reports`) and a server-only `rate_limits` table. Watch data is
+`notifications`, `push_tokens`, `blocks`, `reports`) and server-only `rate_limits` and
+`weekly_reminders` tables. Watch data is
 readable by any signed-in user (public-diary model) except across a block; writes stay
 owner-only.
 
@@ -211,7 +217,7 @@ supabase/
                            0023 watched titles have a status, 0024 index drift,
                            0025 advisor fixes, 0026 avatar hardening,
                            0027 write budgets, 0028 avatar size limit,
-                           0029 push notifications)
+                           0029 push notifications, 0030 weekly reminder)
   functions/               Edge Functions (tmdb-proxy, delete-account)
 ```
 

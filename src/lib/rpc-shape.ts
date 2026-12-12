@@ -1,8 +1,9 @@
 import type { FeedItem, FeedRow } from '@/lib/feed';
 import type { RawStats } from '@/lib/stats';
+import type { YourWeek } from '@/lib/your-week';
 
 /**
- * Shape guards for the two SQL RPCs, kept in their own dependency-free module.
+ * Shape guards for the SQL RPCs, kept in their own dependency-free module.
  *
  * Both are called at the data-layer seam, before a payload can reach a screen
  * or the cache. `query.ts` persists the whole TanStack cache to AsyncStorage
@@ -112,4 +113,46 @@ export function parseIdList(data: unknown, rpc: string): string[] {
     if (typeof id !== 'string') throw new Error(`${rpc} returned a non-id row`);
   }
   return data as string[];
+}
+
+/**
+ * The `get_your_week` payload, or a throw naming what was wrong. Checks what the
+ * Your week screen dereferences: the counts, and each list row's ids and numbers.
+ */
+export function parseYourWeek(data: unknown): YourWeek {
+  const fail = (what: string): never => {
+    throw new Error(`get_your_week returned an unexpected shape: ${what}`);
+  };
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail('not an object');
+  const raw = data as Record<string, unknown>;
+  if (typeof raw.from !== 'string') fail('from is not a string');
+  for (const key of ['episodes', 'movies', 'minutes']) {
+    if (typeof raw[key] !== 'number') fail(`${key} is not a number`);
+  }
+  const rows = (key: string, fields: Record<string, 'string' | 'number'>) => {
+    const list = raw[key];
+    if (!Array.isArray(list)) return fail(`${key} is not a list`);
+    for (const row of list) {
+      if (!row || typeof row !== 'object') fail(`${key} has a malformed row`);
+      for (const [field, type] of Object.entries(fields)) {
+        if (typeof (row as Record<string, unknown>)[field] !== type) {
+          fail(`${key}.${field} is not a ${type}`);
+        }
+      }
+    }
+  };
+  rows('watching', {
+    title_id: 'string',
+    tmdb_id: 'number',
+    title: 'string',
+    episode_id: 'string',
+    season_number: 'number',
+    episode_number: 'number',
+  });
+  rows('friends', { user_id: 'string', titles: 'number' });
+  for (const f of raw.friends as Record<string, unknown>[]) {
+    if (!Array.isArray(f.posters)) fail('friends.posters is not a list');
+  }
+  rows('log', { title_id: 'string', tmdb_id: 'number', media_type: 'string', title: 'string' });
+  return raw as unknown as YourWeek;
 }
