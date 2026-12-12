@@ -56,7 +56,7 @@ function formatDay(d: Date) {
 export default function DiaryScreen() {
   const bottomGap = useBottomGap();
   const c = useTheme();
-  // Your week's "Your log" opens the Diary on this week (ADR 0040).
+  // Your week's "Watched this week" opens the Diary on this week (ADR 0040).
   const params = useLocalSearchParams<{ period?: string }>();
   const [period, setPeriod] = useState<DiaryPeriod>(params.period === 'week' ? 'week' : 'all');
   const [searching, setSearching] = useState(false);
