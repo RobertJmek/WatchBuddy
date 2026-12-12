@@ -34,7 +34,8 @@ grant update (weekly) on public.push_tokens to authenticated;
 
 -- What the new build calls. Does everything the two-argument version does, then
 -- records the time zone. A token that changes hands starts with the switch on,
--- like the other three.
+-- like the other three. A zone Postgres doesn't know is stored as null rather
+-- than refused: the phone keeps its other pushes and only misses the reminder.
 create function public.register_push_token(p_token text, p_platform text, p_tz text)
 returns void
 language plpgsql
@@ -43,21 +44,22 @@ as $$
 declare
   me   uuid := auth.uid();
   prev uuid;
+  v_tz text := p_tz;
 begin
-  if p_tz is null or char_length(p_tz) > 64 then
-    raise exception 'invalid time zone' using errcode = '22023';
+  if char_length(v_tz) > 64 then
+    v_tz := null;
   end if;
   begin
-    perform now() at time zone p_tz;
+    perform now() at time zone v_tz;
   exception when others then
-    raise exception 'invalid time zone' using errcode = '22023';
+    v_tz := null;
   end;
 
   select user_id into prev from push_tokens where token = p_token;
   perform register_push_token(p_token, p_platform);
 
   update push_tokens
-     set tz     = p_tz,
+     set tz     = v_tz,
          weekly = case when prev = me then weekly else true end
    where token = p_token and user_id = me;
 end;
