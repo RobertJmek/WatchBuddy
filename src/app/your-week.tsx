@@ -136,7 +136,7 @@ export default function YourWeekScreen() {
                       onAccessibilityAction={({ nativeEvent }) => {
                         if (nativeEvent.actionName === 'log') log(u);
                       }}>
-                      <ThemedText style={done ? styles.checkMark : styles.checkEmpty}>✓</ThemedText>
+                      <ThemedText style={styles.checkMark}>{done ? '✓' : ''}</ThemedText>
                     </Pressable>
                     <Pressable
                       style={styles.upNextBody}
@@ -231,5 +231,4 @@ const styles = StyleSheet.create({
   },
   checkOn: { backgroundColor: Accent },
   checkMark: { color: AccentText, fontWeight: '700', fontSize: 13 },
-  checkEmpty: { color: 'transparent' },
 });
