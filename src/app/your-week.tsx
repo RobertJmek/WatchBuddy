@@ -26,6 +26,7 @@ import {
   weekRange,
   type FriendWeek,
   type UpNext,
+  type YourWeek,
 } from '@/lib/your-week';
 
 const SIDE = Spacing.four;
@@ -36,15 +37,18 @@ const episodeCode = (u: UpNext) => `S${u.season_number} E${u.episode_number}`;
 /**
  * The weekly reminder's screen (ADR 0040), reachable only from that push.
  * Numbers first (what you logged since Monday), then the one thing to do (log
- * the next episode of each show you're watching, with a labelled button), then
- * what the people you follow watched, then this week's posters.
+ * the next episode of each show you're watching, with a labelled button; the
+ * card then moves on to the episode after it), then what the people you follow
+ * watched, then this week's posters.
  */
 export default function YourWeekScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  // Episodes logged here: their card says Logged (with Undo) until the screen
-  // is left and comes back with the next episode.
-  const [logged, setLogged] = useState<ReadonlySet<string>>(new Set());
+  // Episodes being logged: their card says Logged until the refetch brings the
+  // next episode.
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  // The episode last logged from each card (by show), offered as Undo under it.
+  const [lastLogged, setLastLogged] = useState<ReadonlyMap<string, UpNext>>(new Map());
 
   const week = useQuery({ queryKey: keys.yourWeek(), queryFn: getYourWeek });
   // This screen stays mounted under the ones it opens: a watch logged there must
@@ -52,7 +56,7 @@ export default function YourWeekScreen() {
   const refetchWeek = week.refetch;
   useFocusEffect(
     useCallback(() => {
-      refetchWeek().then(() => setLogged(new Set()));
+      refetchWeek();
     }, [refetchWeek]),
   );
 
@@ -77,48 +81,67 @@ export default function YourWeekScreen() {
     [router],
   );
 
-  const toggle = (u: UpNext, on: boolean) =>
-    setLogged((s) => {
+  const setPendingFor = (u: UpNext, on: boolean) =>
+    setPending((s) => {
       const next = new Set(s);
       if (on) next.add(u.episode_id);
       else next.delete(u.episode_id);
       return next;
     });
-  const invalidate = () => {
+  const setLastFor = (u: UpNext, episode: UpNext | null) =>
+    setLastLogged((m) => {
+      const next = new Map(m);
+      if (episode) next.set(u.title_id, episode);
+      else next.delete(u.title_id);
+      return next;
+    });
+  // The count moves at once; the refetch then brings the true numbers and the
+  // next episode (computed by the server, the same way the push does).
+  const bumpEpisodes = (by: number) =>
+    queryClient.setQueryData<YourWeek>(keys.yourWeek(), (w) =>
+      w ? { ...w, episodes: Math.max(0, w.episodes + by) } : w,
+    );
+  const settle = async () => {
     for (const queryKey of [keys.diary(), keys.stats(), keys.library()]) {
       queryClient.invalidateQueries({ queryKey });
     }
+    await refetchWeek();
   };
 
   async function log(u: UpNext) {
-    if (logged.has(u.episode_id)) return;
+    if (pending.has(u.episode_id)) return;
     hapticSuccess();
-    toggle(u, true);
+    setPendingFor(u, true);
+    bumpEpisodes(1);
     try {
       await logEpisodeWatch(u.episode_id, u.title_id);
-      invalidate();
+      setLastFor(u, u);
+      await settle();
     } catch {
       hapticFailure();
-      toggle(u, false);
+      bumpEpisodes(-1);
     }
+    setPendingFor(u, false);
   }
 
   async function undo(u: UpNext) {
-    if (!logged.has(u.episode_id)) return;
+    const prev = lastLogged.get(u.title_id);
+    if (!prev) return;
     hapticUndo();
-    toggle(u, false);
+    setLastFor(u, null);
+    bumpEpisodes(-1);
     try {
-      await removeOneEpisodeWatch(u.episode_id);
-      invalidate();
+      await removeOneEpisodeWatch(prev.episode_id);
+      await settle();
     } catch {
       hapticFailure();
-      toggle(u, true);
+      bumpEpisodes(1);
+      setLastFor(u, prev);
     }
   }
 
   const data = week.data;
-  // Logged here but not yet in the numbers the server sent.
-  const episodes = (data?.episodes ?? 0) + logged.size;
+  const episodes = data?.episodes ?? 0;
   const nothing = !!data && episodes === 0 && data.movies === 0;
 
   return (
@@ -174,7 +197,8 @@ export default function YourWeekScreen() {
             </ThemedText>
             <UpNextCards
               items={data.watching}
-              logged={logged}
+              pending={pending}
+              lastLogged={lastLogged}
               onLog={log}
               onUndo={undo}
               onOpen={(u) =>
@@ -250,18 +274,19 @@ function StatCard({ label, value }: { label: string; value: string }) {
  */
 function UpNextCards({
   items,
-  logged,
+  pending,
+  lastLogged,
   onLog,
   onUndo,
   onOpen,
 }: {
   items: UpNext[];
-  logged: ReadonlySet<string>;
+  pending: ReadonlySet<string>;
+  lastLogged: ReadonlyMap<string, UpNext>;
   onLog: (u: UpNext) => void;
   onUndo: (u: UpNext) => void;
   onOpen: (u: UpNext) => void;
 }) {
-  const c = useTheme();
   const { width } = useWindowDimensions();
   const cardWidth = items.length === 1 ? width - SIDE * 2 : width - SIDE * 2 - 40;
 
@@ -275,7 +300,8 @@ function UpNextCards({
       decelerationRate="fast"
       contentContainerStyle={styles.upNextRow}
       renderItem={({ item: u }) => {
-        const done = logged.has(u.episode_id);
+        const busy = pending.has(u.episode_id);
+        const prev = lastLogged.get(u.title_id);
         const image =
           imageUrl(u.still_path, 'w300') ??
           imageUrl(u.backdrop_path, 'w780') ??
@@ -302,32 +328,36 @@ function UpNextCards({
                 </ThemedText>
               </View>
             </PressScale>
-            {done ? (
-              <View style={styles.loggedRow}>
-                <ThemedText type="smallBold" themeColor="tint">
-                  ✓ Logged {episodeCode(u)}
-                </ThemedText>
-                <Pressable
-                  onPress={() => onUndo(u)}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Undo logging ${episodeCode(u)} of ${u.title}`}>
-                  <ThemedText type="smallBold" style={{ color: c.textSecondary }}>
-                    Undo
+            <PressScale
+              onPress={() => onLog(u)}
+              disabled={busy}
+              style={styles.logButton}
+              accessibilityRole="button"
+              accessibilityState={{ busy }}
+              accessibilityLabel={`Log ${episodeCode(u)} of ${u.title}`}>
+              <ThemedText type="label" style={{ color: AccentText }}>
+                {busy ? `✓ Logged ${episodeCode(u)}` : `＋ Log ${episodeCode(u)}`}
+              </ThemedText>
+            </PressScale>
+            {/* Always takes its line, so the card doesn't grow after the first log. */}
+            <View style={styles.undoRow}>
+              {prev && prev.episode_id !== u.episode_id && (
+                <>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    ✓ {episodeCode(prev)} logged
                   </ThemedText>
-                </Pressable>
-              </View>
-            ) : (
-              <PressScale
-                onPress={() => onLog(u)}
-                style={styles.logButton}
-                accessibilityRole="button"
-                accessibilityLabel={`Log ${episodeCode(u)} of ${u.title}`}>
-                <ThemedText type="label" style={{ color: AccentText }}>
-                  ＋ Log {episodeCode(u)}
-                </ThemedText>
-              </PressScale>
-            )}
+                  <Pressable
+                    onPress={() => onUndo(u)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Undo logging ${episodeCode(prev)} of ${u.title}`}>
+                    <ThemedText type="smallBold" themeColor="tint">
+                      Undo
+                    </ThemedText>
+                  </Pressable>
+                </>
+              )}
+            </View>
           </ThemedView>
         );
       }}
@@ -387,7 +417,7 @@ const styles = StyleSheet.create({
   cardValue: { fontFamily: Type.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
   emptyCard: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
   upNextRow: { paddingHorizontal: SIDE, gap: CARD_GAP },
-  upNext: { borderRadius: Spacing.three, overflow: 'hidden', paddingBottom: Spacing.three },
+  upNext: { borderRadius: Spacing.three, overflow: 'hidden', paddingBottom: Spacing.two },
   still: { width: '100%', aspectRatio: 16 / 9, backgroundColor: PlaceholderBg },
   upNextText: { paddingHorizontal: Spacing.three, paddingTop: Spacing.three, gap: Spacing.half },
   logButton: {
@@ -399,13 +429,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  loggedRow: {
+  undoRow: {
     marginHorizontal: Spacing.three,
-    marginTop: Spacing.three,
-    height: 48,
+    marginTop: Spacing.two,
+    height: 24,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: Spacing.two,
   },
   friend: {
     flexDirection: 'row',

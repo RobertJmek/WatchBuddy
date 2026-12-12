@@ -39,7 +39,9 @@ Trakt have no "log your week" reminder that we could find.
   `friends_week` with the push so the two agree): the week's dates; three stat
   cards (episodes, movies, time watched); **Up next**, a sideways row of cards,
   one per Watching series, each with the episode's still and a labelled
-  "＋ Log S2 E4" button that turns into "✓ Logged S2 E4 · Undo"; **Friends this
+  "＋ Log S2 E4" button; once logged, the card moves on to the next episode
+  (from the server, as the push computes it) with "✓ S2 E4 logged · Undo" under
+  its button; **Friends this
   week**, one row per person (avatar, name, "3 titles", their posters), opening
   their profile; **Watched this week**, this week's posters, opening the Diary on Week;
   a pinned "Log something else" that returns to the Search tab (secondary while
