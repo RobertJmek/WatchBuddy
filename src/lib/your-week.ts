@@ -12,6 +12,8 @@ export type UpNext = {
   season_number: number;
   episode_number: number;
   episode_name: string | null;
+  still_path: string | null;
+  backdrop_path: string | null;
 };
 
 /** A title the viewer logged this week. */
@@ -23,12 +25,27 @@ type WeekTitle = {
   poster_path: string | null;
 };
 
+/** Someone the viewer follows and what they logged this week. */
+export type FriendWeek = {
+  user_id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  /** Distinct titles logged since Monday. */
+  titles: number;
+  /** Up to four of them, latest first. */
+  posters: Omit<WeekTitle, 'title_id'>[];
+};
+
 export type YourWeek = {
   /** Monday 00:00 in the phone's time zone, as an ISO timestamp. */
   from: string;
   episodes: number;
   movies: number;
+  /** Runtime of everything logged this week. */
+  minutes: number;
   watching: UpNext[];
+  friends: FriendWeek[];
   log: WeekTitle[];
 };
 
@@ -43,11 +60,18 @@ export async function getYourWeek(): Promise<YourWeek> {
   return parseYourWeek(data);
 }
 
-/** "5 episodes · 1 movie", or null when nothing was logged. */
-export function weekSummary({ episodes, movies }: Pick<YourWeek, 'episodes' | 'movies'>) {
-  const parts = [
-    episodes > 0 && `${episodes} ${episodes === 1 ? 'episode' : 'episodes'}`,
-    movies > 0 && `${movies} ${movies === 1 ? 'movie' : 'movies'}`,
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(' · ') : null;
+/** "4h 20m", "45m", "0m". */
+export function formatWeekTime(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+}
+
+/** "Dec 7 – Dec 13": the Monday the week started and the Sunday it ends. */
+export function weekRange(from: string) {
+  const start = new Date(from);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `${fmt(start)} – ${fmt(end)}`;
 }

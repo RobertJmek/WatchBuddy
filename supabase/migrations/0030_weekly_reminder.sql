@@ -94,13 +94,15 @@ returns table (
   episode_id     uuid,
   season_number  integer,
   episode_number integer,
-  episode_name   text
+  episode_name   text,
+  still_path     text
 )
 language sql
 stable
 set search_path = public
 as $$
-  select w.title_id, w.last_at, nx.id, nx.season_number, nx.episode_number, nx.name
+  select w.title_id, w.last_at, nx.id, nx.season_number, nx.episode_number, nx.name,
+         nx.still_path
     from (select ew.title_id,
                  max(ew.watched_at) as last_at,
                  max(array[e.season_number, e.episode_number]) as furthest
@@ -112,7 +114,7 @@ as $$
                             and li.status = 'watching')
            group by ew.title_id) w
     cross join lateral (
-      select e.id, e.season_number, e.episode_number, e.name
+      select e.id, e.season_number, e.episode_number, e.name, e.still_path
         from episodes e
        where e.title_id = w.title_id
          and e.season_number >= 1
@@ -126,11 +128,38 @@ $$;
 
 revoke execute on function public.next_episodes(uuid, date) from public, anon, authenticated;
 
+-- --- friends' week -------------------------------------------------------
+-- Each title someone the user follows logged since p_from, with its latest watch.
+-- A block in either direction hides that person. Used by the reminder's "friends"
+-- variant and the Your week screen, so the two always agree.
+create function public.friends_week(p_user uuid, p_from timestamptz)
+returns table (followee_id uuid, title_id uuid, last_at timestamptz)
+language sql
+stable
+set search_path = public
+as $$
+  select f.followee_id, w.title_id, max(w.watched_at)
+    from follows f
+    join (select user_id, title_id, watched_at from episode_watches
+          union all
+          select user_id, title_id, watched_at from movie_watches) w
+      on w.user_id = f.followee_id and w.watched_at >= p_from
+   where f.follower_id = p_user
+     and not exists (select 1 from blocks b
+                      where (b.blocker_id = p_user and b.blocked_id = f.followee_id)
+                         or (b.blocker_id = f.followee_id and b.blocked_id = p_user))
+   group by f.followee_id, w.title_id
+$$;
+
+revoke execute on function public.friends_week(uuid, timestamptz) from public, anon, authenticated;
+
 -- --- the Your week screen -----------------------------------------------
--- Everything the screen shows about the caller's own week, in one call:
--- {from, episodes, movies, watching: [≤ 10, most recent first], log: [≤ 20
--- distinct titles, latest first]}. p_tz = the phone's time zone; the week starts
--- Monday 00:00 there, as in the Diary.
+-- Everything the screen shows about the caller's week, in one call:
+--   {from, episodes, movies, minutes,
+--    watching: [≤ 10 series, most recent first, with the next episode],
+--    friends:  [≤ 10 people, most titles first, each with ≤ 4 titles],
+--    log:      [≤ 20 distinct titles, latest first]}
+-- p_tz = the phone's time zone; the week starts Monday 00:00 there, as in the Diary.
 create function public.get_your_week(p_tz text)
 returns jsonb
 language plpgsql
@@ -141,6 +170,7 @@ declare
   me        uuid := auth.uid();
   local_now timestamp;
   week_from timestamptz;
+  result    jsonb;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -155,26 +185,70 @@ begin
   end;
   week_from := date_trunc('week', local_now) at time zone p_tz;
 
-  return jsonb_build_object(
-    'from', week_from,
-    'episodes', (select count(*) from episode_watches
-                  where user_id = me and watched_at >= week_from),
-    'movies', (select count(*) from movie_watches
-                where user_id = me and watched_at >= week_from),
+  with mine as (
+    select 'ep' as kind, ew.title_id, ew.watched_at,
+           coalesce(e.runtime, t.runtime, 0) as minutes
+      from episode_watches ew
+      join episodes e on e.id = ew.episode_id
+      join titles t on t.id = ew.title_id
+     where ew.user_id = me and ew.watched_at >= week_from
+    union all
+    select 'mv', mw.title_id, mw.watched_at, coalesce(t.runtime, 0)
+      from movie_watches mw
+      join titles t on t.id = mw.title_id
+     where mw.user_id = me and mw.watched_at >= week_from
+  ),
+  fw as materialized (
+    select * from friends_week(me, week_from)
+  ),
+  people as (
+    select followee_id, count(*) as n, max(last_at) as last_at
+      from fw group by followee_id
+     order by n desc, last_at desc
+     limit 10
+  )
+  select jsonb_build_object(
+    'from',     week_from,
+    'episodes', (select count(*) from mine where kind = 'ep'),
+    'movies',   (select count(*) from mine where kind = 'mv'),
+    'minutes',  (select coalesce(sum(minutes), 0) from mine),
     'watching', coalesce((
       select jsonb_agg(jsonb_build_object(
                'title_id',       n.title_id,
                'tmdb_id',        t.tmdb_id,
                'title',          t.title,
                'poster_path',    t.poster_path,
+               'backdrop_path',  t.backdrop_path,
                'episode_id',     n.episode_id,
                'season_number',  n.season_number,
                'episode_number', n.episode_number,
-               'episode_name',   n.episode_name)
+               'episode_name',   n.episode_name,
+               'still_path',     n.still_path)
              order by n.last_at desc)
         from (select * from next_episodes(me, local_now::date)
                order by last_at desc limit 10) n
         join titles t on t.id = n.title_id), '[]'::jsonb),
+    'friends', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'user_id',      p.id,
+               'username',     p.username,
+               'display_name', p.display_name,
+               'avatar_url',   p.avatar_url,
+               'titles',       pe.n,
+               'posters',      coalesce((
+                 select jsonb_agg(jsonb_build_object(
+                          'tmdb_id',     t.tmdb_id,
+                          'media_type',  t.media_type,
+                          'title',       t.title,
+                          'poster_path', t.poster_path)
+                        order by x.last_at desc)
+                   from (select * from fw
+                          where fw.followee_id = pe.followee_id
+                          order by last_at desc limit 4) x
+                   join titles t on t.id = x.title_id), '[]'::jsonb))
+             order by pe.n desc, pe.last_at desc)
+        from people pe
+        join profiles p on p.id = pe.followee_id), '[]'::jsonb),
     'log', coalesce((
       select jsonb_agg(jsonb_build_object(
                'title_id',    t.id,
@@ -183,17 +257,12 @@ begin
                'title',       t.title,
                'poster_path', t.poster_path)
              order by w.last_at desc)
-        from (select x.title_id, max(x.watched_at) as last_at
-                from (select title_id, watched_at from episode_watches
-                       where user_id = me and watched_at >= week_from
-                      union all
-                      select title_id, watched_at from movie_watches
-                       where user_id = me and watched_at >= week_from) x
-               group by x.title_id
-               order by last_at desc
-               limit 20) w
+        from (select title_id, max(watched_at) as last_at from mine
+               group by title_id order by last_at desc limit 20) w
         join titles t on t.id = w.title_id), '[]'::jsonb)
-  );
+  )
+  into result;
+  return result;
 end;
 $$;
 
@@ -258,16 +327,7 @@ begin
   -- Friends: people they follow (no block either way) who logged a title since
   -- Monday. The most active one is named.
   with fw as (
-    select distinct f.followee_id, w.title_id
-      from follows f
-      join (select user_id, title_id, watched_at from episode_watches
-            union all
-            select user_id, title_id, watched_at from movie_watches) w
-        on w.user_id = f.followee_id and w.watched_at >= p_from
-     where f.follower_id = p_user
-       and not exists (select 1 from blocks b
-                        where (b.blocker_id = p_user and b.blocked_id = f.followee_id)
-                           or (b.blocker_id = f.followee_id and b.blocked_id = p_user))
+    select followee_id, title_id from friends_week(p_user, p_from)
   ), top as (
     select followee_id, count(*) as n from fw
      group by followee_id

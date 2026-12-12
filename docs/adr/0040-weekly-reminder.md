@@ -34,10 +34,18 @@ Trakt have no "log your week" reminder that we could find.
      week?" / "Log it in a few seconds and keep your stats complete." · "Your week
      in movies and TV" / "Add what you watched so it shows up in your stats." ·
      "Anything good this week?" / "Log it now while you still remember."
-- **A tap opens a new "Your week" screen**, reachable only from this push:
-  summary line, Still watching (swipe-to-log the next episode), Friends this
-  week (≤ 5 rows, See all → Feed), Your log (posters, → Diary on Week), pinned
-  "Log something" → Search.
+- **A tap opens a new "Your week" screen**, reachable only from this push, its
+  data from one RPC (`get_your_week`, which shares `next_episodes` and
+  `friends_week` with the push so the two agree): the week's dates; three stat
+  cards (episodes, movies, time watched); **Up next**, a sideways row of cards,
+  one per Watching series, each with the episode's still and a labelled
+  "＋ Log S2 E4" button that turns into "✓ Logged S2 E4 · Undo"; **Friends this
+  week**, one row per person (avatar, name, "3 titles", their posters), opening
+  their profile; **Your log**, this week's posters, opening the Diary on Week;
+  a pinned "Log something else" that returns to the Search tab (secondary while
+  there are cards to log). A first version with a bare check circle and Activity
+  cards was rejected by Robert as unclear: a circle reads as a selection state,
+  an action needs a verb on a button.
 - **No sunset.** It goes every Sunday; whoever doesn't want it turns it off. The
   existing 90-day stale-token rule still applies.
 - **Switch:** `push_tokens.weekly`, on by default, fourth switch in Profile →
@@ -46,7 +54,8 @@ Trakt have no "log your week" reminder that we could find.
   know before they allow (App Store 4.5.4). Android channel `weekly`.
 - **Only the new build receives it.** The new build registers its token with the
   phone's time zone (a new three-argument `register_push_token`; the two-argument
-  one stays as is). A token with no time zone (1.33.0) is never sent the reminder,
+  one stays as is; a zone Postgres doesn't know is stored as null, so that phone
+  keeps its other pushes and only misses the reminder). A token with no time zone (1.33.0) is never sent the reminder,
   so it can't land without a switch or in Android's fallback channel. Updating
   enrolls the user on the first start; a switch turned off stays off.
 - **Sending:** `pg_cron` runs hourly on Sundays and Mondays UTC (Sunday 19:00

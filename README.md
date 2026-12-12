@@ -103,9 +103,9 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   followers on or off in **Profile → Notifications**.
 - **Weekly reminder** — Sunday at 19:00 on your phone's clock, one push about your week: a
   recap of what you logged, the next episode of a show you're watching, or what the people you
-  follow have been watching. Tapping it opens **Your week**: your counts, the next episode of
-  each show (log it with a tap or a swipe), friends' activity and this week's log. A fourth
-  switch in **Profile → Notifications** turns it off.
+  follow have been watching. Tapping it opens **Your week**: your numbers, a card per show
+  with its next episode and a Log button, what each friend watched, and this week's posters.
+  A fourth switch in **Profile → Notifications** turns it off.
 - **Asymmetric follow** — follow anyone instantly; see follower / following counts and lists.
 - **Public profiles** (`/user/[id]`) — avatar, bio, follower counts, a compact stats summary,
   a **taste summary** (top genres + favorite directors), and **Watching now / Favorites /

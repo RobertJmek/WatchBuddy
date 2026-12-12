@@ -43,14 +43,15 @@ export const keys = {
 
   // --- feed & notifications ----------------------------------------------
   feed: () => ['feed'] as const,
-  /** The feed's first page, for Your week's friends section; under the feed root. */
-  feedWeek: () => ['feed', 'week'] as const,
   notifications: () => ['notifications'] as const,
   notifUnread: () => ['notifUnread'] as const,
   /** This phone's push switches (ADR 0039). */
   pushSettings: () => ['pushSettings'] as const,
-  /** The viewer's week, for the weekly reminder's screen (ADR 0040). */
-  yourWeek: () => ['yourWeek'] as const,
+  /**
+   * The viewer's week, for the weekly reminder's screen (ADR 0040). The `2` is a
+   * payload-shape version (the cache is persisted): bump it if the shape changes.
+   */
+  yourWeek: () => ['yourWeek', 2] as const,
 
   // --- reviews -----------------------------------------------------------
   /** Community reviews of a title. Bare invalidates every title's. */

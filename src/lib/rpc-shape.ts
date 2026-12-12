@@ -126,7 +126,7 @@ export function parseYourWeek(data: unknown): YourWeek {
   if (!data || typeof data !== 'object' || Array.isArray(data)) fail('not an object');
   const raw = data as Record<string, unknown>;
   if (typeof raw.from !== 'string') fail('from is not a string');
-  for (const key of ['episodes', 'movies']) {
+  for (const key of ['episodes', 'movies', 'minutes']) {
     if (typeof raw[key] !== 'number') fail(`${key} is not a number`);
   }
   const rows = (key: string, fields: Record<string, 'string' | 'number'>) => {
@@ -149,6 +149,10 @@ export function parseYourWeek(data: unknown): YourWeek {
     season_number: 'number',
     episode_number: 'number',
   });
+  rows('friends', { user_id: 'string', titles: 'number' });
+  for (const f of raw.friends as Record<string, unknown>[]) {
+    if (!Array.isArray(f.posters)) fail('friends.posters is not a list');
+  }
   rows('log', { title_id: 'string', tmdb_id: 'number', media_type: 'string', title: 'string' });
   return raw as unknown as YourWeek;
 }
