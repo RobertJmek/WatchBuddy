@@ -205,7 +205,7 @@ export default function YourWeekScreen() {
 
         <View style={styles.side}>
           <PosterShelf
-            title="Your log"
+            title="Watched this week"
             items={logItems}
             onPressItem={openPoster}
             onPressHeader={openDiary}

@@ -41,7 +41,7 @@ Trakt have no "log your week" reminder that we could find.
   one per Watching series, each with the episode's still and a labelled
   "＋ Log S2 E4" button that turns into "✓ Logged S2 E4 · Undo"; **Friends this
   week**, one row per person (avatar, name, "3 titles", their posters), opening
-  their profile; **Your log**, this week's posters, opening the Diary on Week;
+  their profile; **Watched this week**, this week's posters, opening the Diary on Week;
   a pinned "Log something else" that returns to the Search tab (secondary while
   there are cards to log). A first version with a bare check circle and Activity
   cards was rejected by Robert as unclear: a circle reads as a selection state,
