@@ -23,6 +23,7 @@ import { TopSafeAreaView } from '@/components/top-safe-area';
 import { UserRow } from '@/components/user-row';
 import { Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticTick } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
@@ -48,6 +49,7 @@ function toPosterItem(r: SearchResult): PosterItem {
 export default function SearchScreen() {
   const router = useRouter();
   const c = useTheme();
+  const barSpace = useTabBarSpace();
   const focused = useIsFocused();
 
   const [query, setQuery] = useState('');
@@ -275,7 +277,7 @@ export default function SearchScreen() {
           <FlatList
             data={people.data ?? []}
             keyExtractor={(u) => u.id}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
             keyboardShouldPersistTaps="handled"
             style={people.isFetching ? styles.dimmed : undefined}
             ListEmptyComponent={
@@ -295,7 +297,7 @@ export default function SearchScreen() {
           <FlatList
             data={search.data ?? []}
             keyExtractor={(r) => `${r.media_type}-${r.tmdb_id}`}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
             keyboardShouldPersistTaps="handled"
             style={searchBusy ? styles.dimmed : undefined}
             ListEmptyComponent={
@@ -339,7 +341,7 @@ export default function SearchScreen() {
           ) : (
             <ScrollView
               ref={trendingRef}
-              contentContainerStyle={styles.shelves}
+              contentContainerStyle={[styles.shelves, { paddingBottom: barSpace }]}
               keyboardShouldPersistTaps="handled">
               {trending.error != null && (
                 <ThemedText

@@ -1,4 +1,4 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 
 // Feather line icons on both platforms, so iOS and Android render identically
 // and tint to any theme color. Add glyphs here as icons are adopted.
@@ -31,7 +31,7 @@ const GLYPHS = {
   'square.and.arrow.up': 'share',
 } as const;
 
-export type IconName = keyof typeof GLYPHS;
+export type IconName = keyof typeof GLYPHS | 'books.vertical';
 
 type Props = {
   name: IconName;
@@ -40,5 +40,12 @@ type Props = {
 };
 
 export function IconSymbol({ name, size, tintColor }: Props) {
-  return <Feather name={GLYPHS[name]} size={size} color={tintColor} />;
+  // Decoration: the control around it carries the label, and a screen reader
+  // would otherwise read the icon font's private glyph after it.
+  const hidden = { accessible: false, accessibilityLabel: '' };
+  // Feather has no shelf of books.
+  if (name === 'books.vertical') {
+    return <Ionicons name="library-outline" size={size} color={tintColor} {...hidden} />;
+  }
+  return <Feather name={GLYPHS[name]} size={size} color={tintColor} {...hidden} />;
 }

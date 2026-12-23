@@ -30,6 +30,8 @@ export function Glass({
       <GlassView
         style={style}
         isInteractive={interactive}
+        // Clear glass over a bright poster leaves no contrast for a label.
+        tintColor={scheme === 'dark' ? 'rgba(10,11,13,0.5)' : 'rgba(255,255,255,0.5)'}
         colorScheme={scheme === 'dark' ? 'dark' : 'light'}>
         {children}
       </GlassView>

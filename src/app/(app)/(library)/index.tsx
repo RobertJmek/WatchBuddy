@@ -22,6 +22,7 @@ import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
 import { Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { getGenres } from '@/lib/genres';
 import { getLibrary, LIBRARY_STATUSES, type MyLibraryEntry } from '@/lib/library';
@@ -61,6 +62,7 @@ function shelfItems(
 export default function LibraryScreen() {
   const router = useRouter();
   const c = useTheme();
+  const barSpace = useTabBarSpace();
   // Deliberately no refetch-on-focus: every write that can change this list
   // already invalidates keys.library() (explore, movie-watch-bar, favorite-button,
   // library-status-bar, rating-bar, and a blanket invalidate in both importers),
@@ -290,7 +292,7 @@ export default function LibraryScreen() {
         ) : (
           <ScrollView
             ref={listRef}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}

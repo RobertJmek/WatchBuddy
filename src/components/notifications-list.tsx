@@ -15,6 +15,7 @@ import { SwipeToDismissRow } from '@/components/swipe-to-dismiss-row';
 import { Tip } from '@/components/tip';
 import { Spacing } from '@/constants/theme';
 import { usePendingUndos } from '@/hooks/use-pending-undos';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
 import { markTipDone } from '@/lib/onboarding';
@@ -52,6 +53,7 @@ export function NotificationsList({
   visible: boolean;
 }) {
   const queryClient = useQueryClient();
+  const barSpace = useTabBarSpace();
 
   const { undos, offer, forget: forgetUndo } = usePendingUndos(notificationId);
 
@@ -137,7 +139,7 @@ export function NotificationsList({
             </SwipeToDismissRow>
           )
         }
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
         showsVerticalScrollIndicator={false}
         refreshControl={refreshControl}
         // `rows` carries the Undo strips as well, so an empty list really is

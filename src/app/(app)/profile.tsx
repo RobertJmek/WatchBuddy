@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
 import { Spacing } from '@/constants/theme';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
@@ -25,6 +26,7 @@ export default function ProfileScreen() {
   const { session, signOut } = useAuth();
   const { pref, cycle } = useThemePreference();
   const c = useTheme();
+  const barSpace = useTabBarSpace();
   const router = useRouter();
 
   const myId = session?.user.id;
@@ -57,7 +59,7 @@ export default function ProfileScreen() {
       <TopSafeAreaView style={styles.safeArea}>
         {/* Scrolls so a small phone or a long bio can't push Sign out under
             the tab bar. */}
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: barSpace }]}>
           <View style={styles.headingRow}>
             <ThemedText type="title">Profile</ThemedText>
             {/* Version, build and the policy pages. Nothing here is needed while
@@ -195,7 +197,6 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: {
     paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.four,
     gap: Spacing.three,
   },
   // The top margin lives on the row, not on the title: with it on the child,

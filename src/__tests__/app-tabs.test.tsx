@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react-native';
 import { Slot } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -6,6 +6,7 @@ import { Text } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import AppTabs from '@/components/app-tabs';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { hapticTick } from '@/lib/haptics';
 import { getUnreadCount } from '@/lib/notifications';
 import { subscribeTabReset } from '@/lib/tab-reset';
@@ -104,4 +105,9 @@ it('badges the Feed tab with the unread count, spoken', async () => {
   await open();
   expect(await screen.findByRole('tab', { name: 'Feed, 3 unread notifications' })).toBeTruthy();
   expect(screen.getByText('3')).toBeTruthy();
+});
+
+it('tells the screens how much room the floating bar takes from them', () => {
+  // The mocked phone has no home indicator: 64 for the bar, 12 under it, 16 over it.
+  expect(renderHook(() => useTabBarSpace()).result.current).toBe(92);
 });
