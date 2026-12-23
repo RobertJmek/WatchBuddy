@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { Ambient } from '@/components/ambient';
 import { EmptyState } from '@/components/empty-state';
 import { FilterChips } from '@/components/filter-chips';
 import { IconSymbol } from '@/components/icon-symbol';
@@ -20,6 +21,7 @@ import { ShelfSkeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
+import { UpNext, yourWeekOptions } from '@/components/up-next';
 import { Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
@@ -176,6 +178,12 @@ export default function LibraryScreen() {
   }, [visible, filter, router]);
 
   const narrowed = filtered || !!term;
+  // The page takes the colour of the show in front in Up next, or of the newest
+  // title when nothing is being watched.
+  const { data: week } = useQuery(yourWeekOptions);
+  const [front, setFront] = useState<string | null>(null);
+  const ambient =
+    front ?? week?.watching[0]?.poster_path ?? entries.find((e) => e.title)?.title?.poster_path;
   const genreNames = useMemo(
     () => new Map(genres.map((g) => [g.id, g.name])),
     [genres],
@@ -197,6 +205,7 @@ export default function LibraryScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <Ambient posterPath={ambient} />
       <TopSafeAreaView style={styles.safeArea}>
         <ThemedText type="meta" style={[styles.eyebrow, { color: c.textSecondary }]}>
           {(() => {
@@ -330,6 +339,11 @@ export default function LibraryScreen() {
               )
             ) : (
               <>
+              {!narrowed && (
+                <View style={styles.bleed}>
+                  <UpNext side={Spacing.three} onCurrent={setFront} />
+                </View>
+              )}
               <Tip id="hold-menu" text="Hold a poster for quick actions." />
               {shelves.map((s) => (
                 <PosterShelf
@@ -370,6 +384,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   inputClear: { position: 'absolute', right: Spacing.three },
+  // Out of the page's own side padding, so the cards run to the screen's edges.
+  bleed: { marginHorizontal: -Spacing.three },
   list: { gap: Spacing.four, paddingVertical: Spacing.two },
   empty: { textAlign: 'center', marginTop: Spacing.five },
 });
