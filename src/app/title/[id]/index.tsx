@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import {
+  Platform,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -22,6 +23,7 @@ import { ThemedText } from '@/components/themed-text';
 import { TitleActions } from '@/components/title-actions';
 import { ThemedView } from '@/components/themed-view';
 import { Accent, AccentText, Hero, Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { entityTypeFor, getTitleRatings } from '@/lib/ratings';
 import { fetchAllEpisodes, imageUrl, titleQueryOptions, type MediaType } from '@/lib/tmdb';
@@ -46,6 +48,7 @@ export default function TitleDetailScreen() {
   const heroHeight = Math.min(width * 1.25, height * 0.56);
   const router = useRouter();
   const c = useTheme();
+  const dark = useColorScheme() === 'dark';
   const { id, type } = useLocalSearchParams<{
     id: string;
     type: MediaType;
@@ -160,6 +163,24 @@ export default function TitleDetailScreen() {
           headerTransparent: true,
           headerTitle: '',
           headerTintColor: Hero.headerTint,
+          // White over the poster, then the theme's own once the page is over it.
+          statusBarStyle:
+            Platform.OS === 'android' ? (atTop || dark ? 'light' : 'dark') : undefined,
+          // iOS puts its back button on glass. Android's is a bare white arrow,
+          // lost over a white page once the poster has scrolled away.
+          headerLeft:
+            Platform.OS === 'android'
+              ? () => (
+                  <Pressable
+                    onPress={dismiss}
+                    hitSlop={8}
+                    style={styles.back}
+                    accessibilityRole="button"
+                    accessibilityLabel="Go back">
+                    <IconSymbol name="chevron.left" size={24} tintColor={Hero.headerTint} />
+                  </Pressable>
+                )
+              : undefined,
           headerRight: title
             ? () => <FavoriteButton titleId={title.id} />
             : undefined,
@@ -380,6 +401,15 @@ export default function TitleDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingBottom: Spacing.six },
+  back: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginRight: Spacing.two,
+    backgroundColor: Hero.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   heroFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%' },
   longTitle: { fontSize: 30, lineHeight: 36 },
   titleBlock: { paddingHorizontal: Spacing.three, gap: Spacing.one },

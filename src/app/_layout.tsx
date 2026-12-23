@@ -88,6 +88,7 @@ function RootNavigator() {
   const { session, initialized } = useAuth();
   const { loaded: themeLoaded } = useThemePreference();
   const welcomeSeen = useWelcomeSeen();
+  const dark = useColorScheme() === 'dark';
   const [fontsLoaded] = useFonts({
     Archivo_800ExtraBold,
     Archivo_400Regular,
@@ -129,6 +130,8 @@ function RootNavigator() {
       screenLayout={(props) => <StackScreenLayout {...props} />}
       screenOptions={{
         headerShown: false,
+        // iOS follows the theme by itself. Android kept white icons on a white page.
+        statusBarStyle: Platform.OS === 'android' ? (dark ? 'light' : 'dark') : undefined,
         headerBackButtonDisplayMode: 'minimal',
         // Headers are hidden, so the swipe is the only back affordance on
         // iOS. Widen it from the left edge to the whole screen (iOS 26 does
