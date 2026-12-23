@@ -36,6 +36,8 @@ export const Colors = {
     tint: '#0B6B63',
     glow: '#7A560D',
     danger: '#B3261E',
+    /** The moving highlight of a glass control (tab bar, segments, Diary days). */
+    lens: 'rgba(17,18,20,0.09)',
   },
   // The auditorium: true black (letterbox bars, OLED), cool neutral greys.
   dark: {
@@ -48,6 +50,7 @@ export const Colors = {
     tint: '#14B8A6',
     glow: '#E8B23A',
     danger: '#F2555A',
+    lens: 'rgba(255,255,255,0.16)',
   },
 } as const;
 
