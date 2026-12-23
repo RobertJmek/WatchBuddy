@@ -71,6 +71,7 @@ export function SwipeRow({
   /* eslint-disable react-hooks/refs -- `dragging` is written from gesture
      callbacks and read in a responder callback, never while rendering. */
   let pan = Gesture.Pan()
+    .withTestId('swipe-row')
     .enabled(canRight || canLeft)
     .failOffsetY([-FAIL_Y, FAIL_Y])
     .onStart(() => {

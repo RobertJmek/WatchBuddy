@@ -161,6 +161,7 @@ export function RatingBar({
      render, but its callbacks only ever run from the gesture, which is
      exactly when reading `lastHovered.current` is correct. */
   const pan = Gesture.Pan()
+    .withTestId('rating-pan')
     .activeOffsetX([-6, 6])
     .failOffsetY([-14, 14])
     .runOnJS(true)
@@ -315,6 +316,7 @@ export function RatingBar({
         )}
         <GestureDetector gesture={pan}>
           <View
+            testID="rating-scale"
             style={styles.scale}
             onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}>
             {VALUES.map((n) => (
