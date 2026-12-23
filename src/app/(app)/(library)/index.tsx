@@ -301,7 +301,8 @@ export default function LibraryScreen() {
         ) : (
           <ScrollView
             ref={listRef}
-            contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
+            style={styles.bleed}
+            contentContainerStyle={[styles.list, styles.inset, { paddingBottom: barSpace }]}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -384,8 +385,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   inputClear: { position: 'absolute', right: Spacing.three },
-  // Out of the page's own side padding, so the cards run to the screen's edges.
+  // Out of the page's side padding, so what scrolls sideways reaches the screen's
+  // edges instead of being cut 16pt before them.
   bleed: { marginHorizontal: -Spacing.three },
+  inset: { paddingHorizontal: Spacing.three },
   list: { gap: Spacing.four, paddingVertical: Spacing.two },
   empty: { textAlign: 'center', marginTop: Spacing.five },
 });

@@ -1,10 +1,17 @@
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
 import { Accent, AccentText, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticToggle } from '@/lib/haptics';
+import { lensAt } from '@/lib/lens';
 
 export type Segment<K extends string> = {
   key: K;
@@ -29,6 +36,9 @@ export type Segment<K extends string> = {
  * reader should announce it the way it announces a tab bar, one of N, with the
  * selected one marked.
  *
+ * The lens glides to the selected segment and stretches on the way, like the tab
+ * bar's.
+ *
  * Pressing the segment that is already selected does nothing at all — no
  * `onChange`, no haptic. A buzz for a no-op is the same mistake the search
  * submit button made (ADR 0020).
@@ -43,52 +53,67 @@ export function SegmentedControl<K extends string>({
   onChange: (key: K) => void;
 }) {
   const c = useTheme();
+  const index = segments.findIndex((s) => s.key === value);
+  const position = useSharedValue(index);
+  const stop = useSharedValue(0);
+  useEffect(() => {
+    position.set(withSpring(index, { damping: 24, stiffness: 260 }));
+  }, [index, position]);
+  const lens = useAnimatedStyle(() => {
+    const { left, width } = lensAt(position.value, stop.value);
+    return { width, transform: [{ translateX: left }] };
+  });
   return (
-    <View
-      style={[styles.track, { backgroundColor: c.backgroundElement }]}
-      accessibilityRole="tablist">
-      {segments.map((s) => {
-        const selected = s.key === value;
-        const badge = s.count && s.count > 0 ? s.count : null;
-        return (
-          <Pressable
-            key={s.key}
-            style={[
-              styles.segment,
-              selected && { backgroundColor: c.backgroundSelected },
-            ]}
-            onPress={() => {
-              if (selected) return;
-              hapticToggle(true);
-              onChange(s.key);
-            }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={
-              badge && s.countLabel ? `${s.label}, ${s.countLabel}` : s.label
-            }>
-            <ThemedText
-              type={selected ? 'smallBold' : 'small'}
-              style={{ color: selected ? c.text : c.textSecondary }}>
-              {s.label}
-            </ThemedText>
-            {badge ? (
-              <View style={[styles.badge, { backgroundColor: Accent }]}>
-                <ThemedText type="small" style={styles.badgeText}>
-                  {badge}
-                </ThemedText>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
+    <View style={[styles.track, { backgroundColor: c.backgroundElement }]}>
+      <View
+        style={styles.row}
+        onLayout={(e) => stop.set(e.nativeEvent.layout.width / segments.length)}
+        accessibilityRole="tablist">
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.lens, { backgroundColor: c.lens }, lens]}
+        />
+        {segments.map((s) => {
+          const selected = s.key === value;
+          const badge = s.count && s.count > 0 ? s.count : null;
+          return (
+            <Pressable
+              key={s.key}
+              style={styles.segment}
+              onPress={() => {
+                if (selected) return;
+                hapticToggle(true);
+                onChange(s.key);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={
+                badge && s.countLabel ? `${s.label}, ${s.countLabel}` : s.label
+              }>
+              <ThemedText
+                type={selected ? 'smallBold' : 'small'}
+                style={{ color: selected ? c.text : c.textSecondary }}>
+                {s.label}
+              </ThemedText>
+              {badge ? (
+                <View style={[styles.badge, { backgroundColor: Accent }]}>
+                  <ThemedText type="small" style={styles.badgeText}>
+                    {badge}
+                  </ThemedText>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row' },
+  lens: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 999 },
   track: {
-    flexDirection: 'row',
     padding: Spacing.half,
     borderRadius: 999,
     marginBottom: Spacing.two,

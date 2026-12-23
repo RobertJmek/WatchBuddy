@@ -129,6 +129,7 @@ export default function YourWeekScreen() {
 
         <View style={styles.side}>
           <PosterShelf
+            side={SIDE}
             title="Watched this week"
             items={logItems}
             onPressItem={openPoster}
