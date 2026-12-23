@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingHorizontal: Spacing.four,
     backgroundColor: Danger,
-    borderRadius: Spacing.three,
+    borderRadius: 24,
   },
   actionText: { color: AccentText, fontWeight: '700' },
 });

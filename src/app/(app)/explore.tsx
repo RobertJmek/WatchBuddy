@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 
+import { Ambient } from '@/components/ambient';
 import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { EmptyState } from '@/components/empty-state';
 import { IconSymbol } from '@/components/icon-symbol';
@@ -212,6 +213,7 @@ export default function SearchScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <Ambient posterPath={trendingMovies[0]?.poster_path} />
       <TopSafeAreaView style={styles.safeArea}>
         <ThemedText type="title" style={styles.heading}>
           Search

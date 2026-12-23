@@ -1,16 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { Ambient } from '@/components/ambient';
 import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { IconSymbol } from '@/components/icon-symbol';
+import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
-import { Spacing } from '@/constants/theme';
+import { PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
@@ -18,9 +22,18 @@ import { useAuth } from '@/lib/auth-context';
 import { getMyProfile } from '@/lib/profile';
 import { pushSupported } from '@/lib/push';
 import { getFollowCounts } from '@/lib/social';
+import { getStats } from '@/lib/stats';
 import { useThemePreference } from '@/lib/theme-preference';
+import { imageUrl } from '@/lib/tmdb';
+import { getDiary } from '@/lib/watches';
 
 const THEME_LABEL = { light: 'Light', dark: 'Dark', system: 'System' } as const;
+
+/** Enough watches to find a few different posters among them. */
+const RECENT = 20;
+
+const plural = (n: number, noun: string) =>
+  `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`;
 
 export default function ProfileScreen() {
   const { session, signOut } = useAuth();
@@ -42,12 +55,34 @@ export default function ProfileScreen() {
     enabled: !!myId,
   });
 
+  const { data: stats, refetch: refetchStats } = useQuery({
+    queryKey: keys.stats(),
+    queryFn: () => getStats(),
+  });
+  const { data: recent, refetch: refetchRecent } = useQuery({
+    queryKey: [...keys.diary(), 'recent'],
+    queryFn: () => getDiary({ limit: RECENT }),
+  });
+
   useFocusEffect(
     useCallback(() => {
       refetch();
       refetchCounts();
-    }, [refetch, refetchCounts]),
+      refetchStats();
+      refetchRecent();
+    }, [refetch, refetchCounts, refetchStats, refetchRecent]),
   );
+
+  const days = Math.floor((stats?.totalMinutes ?? 0) / 1440);
+  const totals = stats && [
+    `${plural(days || Math.floor(stats.totalMinutes / 60), days ? 'day' : 'hour')} watched`,
+    plural(stats.totalMovieWatches, 'movie'),
+    plural(stats.totalEpisodeWatches, 'episode'),
+  ];
+  const last = recent?.[0];
+  const posters = [...new Set((recent ?? []).map((e) => e.posterPath))]
+    .filter((path) => path != null)
+    .slice(0, 3);
 
   // Same fallback as every other screen, never the session's email: a profile
   // without a name shows its @username, then a prompt to add one.
@@ -56,6 +91,7 @@ export default function ProfileScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <Ambient posterPath={posters[0]} />
       <TopSafeAreaView style={styles.safeArea}>
         {/* Scrolls so a small phone or a long bio can't push Sign out under
             the tab bar. */}
@@ -134,51 +170,101 @@ export default function ProfileScreen() {
             onPress={() => router.push('/edit-profile')}
           />
 
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
-            onPress={() =>
-              myId &&
-              router.push({ pathname: '/user/[id]', params: { id: myId } })
-            }
-            accessibilityRole="button">
-            <ThemedText type="label">View my profile</ThemedText>
-            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
+          <PressScale
+            style={[styles.card, { backgroundColor: c.backgroundElement }]}
             onPress={() => router.push('/stats')}
-            accessibilityRole="button">
-            <ThemedText type="label">Statistics</ThemedText>
-            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
+            accessibilityRole="button"
+            accessibilityLabel={totals ? `Statistics: ${totals.join(', ')}` : 'Statistics'}>
+            <View style={styles.cardHeading}>
+              <ThemedText type="label">Statistics</ThemedText>
+              <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
+            </View>
+            {totals && (
+              <Animated.View entering={FadeIn.duration(300)} style={styles.totals}>
+                {totals.map((total) => {
+                  const [n, ...unit] = total.split(' ');
+                  return (
+                    <View key={unit.join(' ')} style={styles.total}>
+                      <ThemedText type="subtitle" numberOfLines={1} adjustsFontSizeToFit>
+                        {n}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                        {unit.join(' ')}
+                      </ThemedText>
+                    </View>
+                  );
+                })}
+              </Animated.View>
+            )}
+          </PressScale>
+
+          <PressScale
+            style={[styles.card, styles.diary, { backgroundColor: c.backgroundElement }]}
             onPress={() => router.push('/diary')}
-            accessibilityRole="button">
-            <ThemedText type="label">Diary</ThemedText>
+            accessibilityRole="button"
+            accessibilityLabel={last ? `Diary, last watched ${last.titleName}` : 'Diary'}>
+            {posters.length > 0 && (
+              <View style={styles.fan}>
+                {posters
+                  .map((path, i) => (
+                    <Image
+                      key={path}
+                      source={{ uri: imageUrl(path, 'w185') ?? undefined }}
+                      style={[
+                        styles.fanPoster,
+                        { left: i * 16, transform: [{ rotate: `${i * 5 - 4}deg` }] },
+                      ]}
+                      contentFit="cover"
+                      transition={200}
+                    />
+                  ))
+                  .reverse()}
+              </View>
+            )}
+            <View style={styles.cardText}>
+              <ThemedText type="label">Diary</ThemedText>
+              {last && (
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                  {last.titleName}
+                </ThemedText>
+              )}
+            </View>
             <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          {pushSupported && (
+          </PressScale>
+
+          <View style={[styles.group, { backgroundColor: c.backgroundElement }]}>
             <Pressable
-              style={[styles.link, { borderBottomColor: c.border }]}
-              onPress={() => router.push('/notification-settings')}
-              accessibilityRole="button">
-              <ThemedText type="label">Notifications</ThemedText>
+              style={styles.link}
+              onPress={() =>
+                myId && router.push({ pathname: '/user/[id]', params: { id: myId } })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="View my profile">
+              <ThemedText type="label">View my profile</ThemedText>
               <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
             </Pressable>
-          )}
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
-            onPress={cycle}
-            accessibilityRole="button"
-            accessibilityLabel={`Theme: ${THEME_LABEL[pref]}`}
-            accessibilityHint="Cycles between light, dark and system">
-            <ThemedText type="label">Theme</ThemedText>
-            <ThemedView style={styles.value}>
-              <ThemedText type="small">{THEME_LABEL[pref]}</ThemedText>
-              <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-            </ThemedView>
-          </Pressable>
+            {pushSupported && (
+              <Pressable
+                style={[styles.link, styles.divided, { borderTopColor: c.border }]}
+                onPress={() => router.push('/notification-settings')}
+                accessibilityRole="button"
+                accessibilityLabel="Notifications">
+                <ThemedText type="label">Notifications</ThemedText>
+                <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
+              </Pressable>
+            )}
+            <Pressable
+              style={[styles.link, styles.divided, { borderTopColor: c.border }]}
+              onPress={cycle}
+              accessibilityRole="button"
+              accessibilityLabel={`Theme: ${THEME_LABEL[pref]}`}
+              accessibilityHint="Cycles between light, dark and system">
+              <ThemedText type="label">Theme</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {THEME_LABEL[pref]}
+              </ThemedText>
+            </Pressable>
+          </View>
 
           <Button
             title="Sign out"
@@ -218,17 +304,28 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   countItem: { flexDirection: 'row', alignItems: 'center' },
+  card: { borderRadius: 28, padding: 20, gap: Spacing.three },
+  cardHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  totals: { flexDirection: 'row', gap: Spacing.three },
+  total: { flex: 1 },
+  diary: { flexDirection: 'row', alignItems: 'center' },
+  // Wide enough for three posters fanned out, 16pt apart.
+  fan: { width: 88, height: 78 },
+  fanPoster: {
+    position: 'absolute',
+    top: 3,
+    width: 48,
+    height: 72,
+    borderRadius: 8,
+    backgroundColor: PlaceholderBg,
+  },
+  cardText: { flex: 1, gap: Spacing.half },
+  group: { borderRadius: 28, paddingHorizontal: 20 },
   link: {
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  value: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth },
 });

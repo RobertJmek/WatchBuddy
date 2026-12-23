@@ -96,7 +96,7 @@ export function BarButton({
 const styles = StyleSheet.create({
   bar: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.three },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.three },
-  button: { borderRadius: Spacing.three, paddingVertical: Spacing.three, alignItems: 'center' },
+  button: { borderRadius: 999, paddingVertical: Spacing.three, alignItems: 'center' },
   primary: { backgroundColor: Accent },
   inactive: { opacity: 0.6 },
   inner: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

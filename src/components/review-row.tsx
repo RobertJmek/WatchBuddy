@@ -130,8 +130,8 @@ export const ReviewRow = memo(function ReviewRow({
       <View style={styles.top}>
         <Avatar uri={review.avatar_url} name={name} />
         <View style={styles.who}>
-          <View style={styles.nameLine}>
-            <ThemedText type="smallBold" numberOfLines={1} style={styles.name}>
+          <View>
+            <ThemedText type="smallBold" numberOfLines={1}>
               {name}
             </ThemedText>
             {titleName ? (
@@ -251,11 +251,9 @@ export const ReviewRow = memo(function ReviewRow({
 });
 
 const styles = StyleSheet.create({
-  card: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.two },
+  card: { borderRadius: 24, padding: Spacing.three, gap: Spacing.two },
   top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   who: { flex: 1 },
-  nameLine: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.one },
-  name: { flexShrink: 1 },
   score: {
     width: 34,
     height: 34,

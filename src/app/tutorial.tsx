@@ -1022,7 +1022,7 @@ const styles = StyleSheet.create({
   dot: { height: 8, borderRadius: 4 },
   buttons: { flexDirection: 'row', gap: Spacing.three },
   button: {
-    borderRadius: Spacing.three,
+    borderRadius: 999,
     paddingVertical: Spacing.three,
     alignItems: 'center',
   },

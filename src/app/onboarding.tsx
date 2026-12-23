@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   bottom: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two },
   primaryBtn: {
     backgroundColor: Accent,
-    borderRadius: Spacing.three,
+    borderRadius: 999,
     paddingVertical: Spacing.three,
     alignItems: 'center',
   },

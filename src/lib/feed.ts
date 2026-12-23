@@ -23,6 +23,8 @@ type FeedTitle = {
   tmdbId: number;
   mediaType: 'movie' | 'tv';
   name: string;
+  /** Missing on rows cached by a version before posters were in the Feed. */
+  posterPath?: string | null;
 };
 
 export type FeedItem =
@@ -87,7 +89,7 @@ export async function getFeed({
     titleIds.size
       ? supabase
           .from('titles')
-          .select('id, tmdb_id, media_type, title')
+          .select('id, tmdb_id, media_type, title, poster_path')
           .in('id', [...titleIds])
       : Promise.resolve({ data: [], error: null } as any),
     reviewsById(reviewRatingIds, viewerId),
@@ -101,7 +103,7 @@ export async function getFeed({
   const titleById = new Map<string, FeedTitle>(
     (titlesRes.data ?? []).map((t: any) => [
       t.id,
-      { tmdbId: t.tmdb_id, mediaType: t.media_type, name: t.title },
+      { tmdbId: t.tmdb_id, mediaType: t.media_type, name: t.title, posterPath: t.poster_path },
     ]),
   );
 
