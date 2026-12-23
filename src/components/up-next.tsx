@@ -21,29 +21,17 @@ import { getYourWeek, type UpNext as Episode, type YourWeek } from '@/lib/your-w
 const CARD_GAP = 12;
 const LAYOUT = LinearTransition.springify().damping(22).stiffness(260);
 
-const episodeCode = (u: Episode) => `S${u.season_number} E${u.episode_number}`;
+export const episodeCode = (u: Episode) => `S${u.season_number} E${u.episode_number}`;
 
 /** The viewer's week: one query for Your week and the Library's Up next. */
 export const yourWeekOptions = { queryKey: keys.yourWeek(), queryFn: getYourWeek };
 
 /**
- * Up next: one card per show being watched, with the episode's still, what it
- * is, and a labelled button that logs it. The card then moves on to the episode
- * after it, and an Undo grows in beside the button.
- *
- * `side` is the page's own side padding: the row runs to the screen's edges.
+ * The next episode of every show the viewer is watching, and logging it: Up next
+ * and the title page share this, so both move on together.
  */
-export function UpNext({
-  side,
-  onCurrent,
-}: {
-  side: number;
-  /** The show whose card is in front, as the row is swiped. */
-  onCurrent?: (posterPath: string | null) => void;
-}) {
-  const router = useRouter();
+export function useEpisodeLog() {
   const queryClient = useQueryClient();
-  const { width } = useWindowDimensions();
   // Episodes being logged: their card says Logged until the refetch brings the
   // next episode.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -89,7 +77,7 @@ export function UpNext({
       w ? { ...w, episodes: Math.max(0, w.episodes + by) } : w,
     );
   const settle = async () => {
-    for (const queryKey of [keys.diary(), keys.stats(), keys.library()]) {
+    for (const queryKey of [keys.diary(), keys.stats(), keys.library(), keys.seriesPasses()]) {
       queryClient.invalidateQueries({ queryKey });
     }
     await refetch();
@@ -126,7 +114,27 @@ export function UpNext({
       setLastFor(u, prev);
     }
   }
+  return { items, pending, lastLogged, log, undo };
+}
 
+/**
+ * Up next: one card per show being watched, with the episode's still, what it
+ * is, and a labelled button that logs it. The card then moves on to the episode
+ * after it, and an Undo grows in beside the button.
+ *
+ * `side` is the page's own side padding: the row runs to the screen's edges.
+ */
+export function UpNext({
+  side,
+  onCurrent,
+}: {
+  side: number;
+  /** The show whose card is in front, as the row is swiped. */
+  onCurrent?: (posterPath: string | null) => void;
+}) {
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const { items, pending, lastLogged, log, undo } = useEpisodeLog();
   if (items.length === 0) return null;
   const cardWidth = width - side * 2 - (items.length === 1 ? 0 : 40);
 

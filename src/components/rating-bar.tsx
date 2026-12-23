@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -93,6 +94,22 @@ function RatingChip({
         </ThemedText>
       </Animated.View>
     </Pressable>
+  );
+}
+
+/** The score, growing with its value: it swells as the finger goes up the scale. */
+function BigNumber({ value }: { value: number }) {
+  const scale = useSharedValue(0.55 + value * 0.045);
+  useEffect(() => {
+    scale.set(withSpring(0.55 + value * 0.045, { damping: 12, stiffness: 260 }));
+  }, [value, scale]);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={[styles.big, animated]}>
+      <ThemedText type="title" themeColor="glow">
+        {value}
+      </ThemedText>
+    </Animated.View>
   );
 }
 
@@ -299,10 +316,22 @@ export function RatingBar({
   const shown = hovered ?? value;
 
   return (
-    <View style={styles.container}>
-      <ThemedText type="meta" style={{ color: c.textSecondary }}>
-        Your rating
-      </ThemedText>
+    <View style={[styles.container, styles.card, { backgroundColor: c.backgroundElement }]}>
+      <View
+        style={styles.heading}
+        accessible
+        accessibilityLabel={
+          shown == null ? 'Your rating: not rated' : `Your rating: ${shown} out of 10`
+        }>
+        <ThemedText type="label">Your rating</ThemedText>
+        {shown == null ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Tap or drag
+          </ThemedText>
+        ) : (
+          <BigNumber value={shown} />
+        )}
+      </View>
       <View style={styles.scaleWrap}>
         {hovered != null && cellWidth > 0 && (
           <View
@@ -344,7 +373,7 @@ export function RatingBar({
                 {
                   color: textColor,
                   borderColor,
-                  backgroundColor: c.backgroundElement,
+                  backgroundColor: c.background,
                 },
               ]}
               placeholder="Write a review…"
@@ -375,7 +404,7 @@ export function RatingBar({
           <Pressable
             style={({ pressed }) => [
               styles.reviewCard,
-              { backgroundColor: c.backgroundElement },
+              { backgroundColor: c.backgroundSelected },
               pressed && styles.busy,
             ]}
             onPress={startEditing}
@@ -432,6 +461,16 @@ export function RatingBar({
 
 const styles = StyleSheet.create({
   container: { gap: Spacing.two },
+  card: { borderRadius: 28, padding: Spacing.three, gap: Spacing.three },
+  heading: {
+    height: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.one,
+  },
+  // Grows from the corner it sits in, so it never pushes past the card.
+  big: { transformOrigin: 'right center' },
   scaleWrap: { position: 'relative' },
   // No wrap and no gap: ten equal `flex: 1` cells, so a finger's x maps straight
   // onto a value. Spacing lives inside the cell, around the circle.
@@ -477,7 +516,7 @@ const styles = StyleSheet.create({
   },
   reviewText: { lineHeight: 21 },
   reviewCard: {
-    borderRadius: Spacing.two,
+    borderRadius: 18,
     padding: Spacing.three,
     gap: Spacing.one,
   },

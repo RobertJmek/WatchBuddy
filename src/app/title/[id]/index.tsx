@@ -5,7 +5,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import {
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -14,16 +14,14 @@ import { Pressable } from '@/components/pressable';
 import { SwipeNav } from '@/components/swipe-nav';
 import { FavoriteButton } from '@/components/favorite-button';
 import { IconSymbol } from '@/components/icon-symbol';
-import { LibraryStatusBar } from '@/components/library-status-bar';
-import { MovieWatchBar } from '@/components/movie-watch-bar';
 import { RatingBar } from '@/components/rating-bar';
 import { SwipeToLogRow } from '@/components/swipe-to-log-row';
 import { ReviewRow } from '@/components/review-row';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { TvWatchBar } from '@/components/tv-watch-bar';
+import { TitleActions } from '@/components/title-actions';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Glow, Hero, Spacing, Type } from '@/constants/theme';
+import { Accent, AccentText, Hero, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { entityTypeFor, getTitleRatings } from '@/lib/ratings';
 import { fetchAllEpisodes, imageUrl, titleQueryOptions, type MediaType } from '@/lib/tmdb';
@@ -42,6 +40,10 @@ const COMPOSER_ACTIONS_HEIGHT = 72;
 
 export default function TitleDetailScreen() {
   const bottomGap = useBottomGap();
+  const { width, height } = useWindowDimensions();
+  // A whole poster on most phones; on a short or wide one, never so tall that
+  // the title and its buttons start below the fold.
+  const heroHeight = Math.min(width * 1.25, height * 0.56);
   const router = useRouter();
   const c = useTheme();
   const { id, type } = useLocalSearchParams<{
@@ -116,6 +118,31 @@ export default function TitleDetailScreen() {
       return ids;
     }, { repeat: true });
 
+  const facts = title
+    ? [
+        title.media_type === 'tv' ? 'TV series' : 'Movie',
+        year,
+        title.media_type === 'tv'
+          ? title.number_of_seasons != null
+            ? `${title.number_of_seasons} season${title.number_of_seasons === 1 ? '' : 's'}`
+            : null
+          : title.runtime
+            ? `${title.runtime} min`
+            : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+  const scores = [
+    title?.tmdb_rating != null && `TMDB ${title.tmdb_rating.toFixed(1)}`,
+    title?.imdb_rating != null && `IMDb ${title.imdb_rating.toFixed(1)}`,
+    ratingsQ.data &&
+      ratingsQ.data.count > 0 &&
+      `WB ${ratingsQ.data.average.toFixed(1)} (${ratingsQ.data.count})`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     // Back is repeated here on purpose: the root layout's back-swipe wraps
     // this screen in a second SwipeNav, and with two nested, the outer one
@@ -125,7 +152,7 @@ export default function TitleDetailScreen() {
       onSwipeLeft={title ? openReviews : undefined}
       onSwipeRight={dismiss}
       // Android: pull down from the backdrop, never from the content below it.
-      pullDown={{ onPull: dismiss, zoneHeight: BACKDROP_HEIGHT, atTop }}>
+      pullDown={{ onPull: dismiss, zoneHeight: heroHeight, atTop }}>
     <ThemedView style={styles.container}>
       <Stack.Screen
         options={{
@@ -153,7 +180,7 @@ export default function TitleDetailScreen() {
         onScroll={scrollHandler}>
         {loading && (
           <View style={{ gap: Spacing.two }}>
-            <Skeleton style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 0 }} />
+            <Skeleton style={{ width: '100%', height: heroHeight, borderRadius: 0 }} />
             <View style={{ padding: Spacing.three, gap: Spacing.two }}>
               <Skeleton style={{ height: 28, width: '65%' }} />
               <Skeleton style={{ height: 14, width: '40%' }} />
@@ -166,108 +193,56 @@ export default function TitleDetailScreen() {
 
         {title && (
           <>
-            {/* Backdrop header — letterboxed film frame (the signature) */}
-            <View style={styles.backdropWrap}>
+            {/* The poster, whole, dissolving into the page. Text goes below it. */}
+            <View style={{ height: heroHeight }}>
               <Image
                 style={StyleSheet.absoluteFill}
                 source={{
                   uri:
-                    imageUrl(title.backdrop_path, 'w780') ??
                     imageUrl(title.poster_path, 'w780') ??
+                    imageUrl(title.backdrop_path, 'w780') ??
                     undefined,
                 }}
+                // The poster this page was opened from is already on the phone.
+                placeholder={{ uri: imageUrl(title.poster_path, 'w342') ?? undefined }}
+                placeholderContentFit="cover"
                 contentFit="cover"
-                transition={200}
+                contentPosition="top"
+                transition={250}
               />
               <LinearGradient
-                // Dark behind the text, then the still dissolves into the page
-                // in the strip below it (HERO_FADE), so the hero's light text
-                // never sits on the fade to white in light mode.
-                colors={['transparent', 'rgba(0,0,0,0.5)', 'rgba(0,0,0,0.6)', c.background]}
-                locations={[0, 0.45, 1 - HERO_FADE / BACKDROP_HEIGHT, 1]}
-                style={StyleSheet.absoluteFill}
+                colors={[`${c.background}00`, c.background]}
+                style={styles.heroFade}
               />
-              {/* true-black letterbox bar — the film-frame cue */}
-              <View style={styles.letterboxTop} />
-              <View style={styles.headerRow}>
-                <Image
-                  style={styles.poster}
-                  source={{
-                    uri: imageUrl(title.poster_path, 'w342') ?? undefined,
-                  }}
-                  contentFit="cover"
-                  transition={150}
-                />
-                <View style={styles.headerText}>
-                  <Text style={styles.eyebrow}>
-                    {title.media_type === 'tv' ? 'TV Series' : 'Film'}
-                  </Text>
-                  <Text style={styles.titleText} numberOfLines={3}>
-                    {title.title}
-                  </Text>
-                  <Text style={styles.metaText}>
-                    {[
-                      year,
-                      title.media_type === 'tv'
-                        ? title.number_of_seasons != null
-                          ? `${title.number_of_seasons} Season${title.number_of_seasons === 1 ? '' : 's'}`
-                          : null
-                        : title.runtime
-                          ? `${title.runtime} Min`
-                          : null,
-                    ]
-                      .filter(Boolean)
-                      .join('  ·  ')}
-                  </Text>
-                  <View style={styles.pills}>
-                    {title.tmdb_rating != null && (
-                      <View style={styles.pill}>
-                        <Text style={styles.pillText}>
-                          TMDB {title.tmdb_rating.toFixed(1)}
-                        </Text>
-                      </View>
-                    )}
-                    {title.imdb_rating != null && (
-                      <View style={styles.pill}>
-                        <Text style={styles.pillText}>
-                          IMDb {title.imdb_rating.toFixed(1)}
-                        </Text>
-                      </View>
-                    )}
-                    {ratingsQ.data && ratingsQ.data.count > 0 && (
-                      <View style={[styles.pill, styles.pillWb]}>
-                        <Text style={[styles.pillText, styles.pillWbText]}>
-                          WB {ratingsQ.data.average.toFixed(1)} ·{' '}
-                          {ratingsQ.data.count}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </View>
+            </View>
+
+            <View style={styles.titleBlock}>
+              <ThemedText
+                type="title"
+                accessibilityRole="header"
+                numberOfLines={3}
+                // Not `adjustsFontSizeToFit`: over more than one line iOS shrinks
+                // a short title to its minimum.
+                style={title.title.length > 22 && styles.longTitle}>
+                {title.title}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {facts}
+              </ThemedText>
+              {scores ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {scores}
+                </ThemedText>
+              ) : null}
             </View>
 
             {/* Body */}
             <View style={styles.body}>
-              <LibraryStatusBar
+              <TitleActions
                 titleId={title.id}
                 tmdbId={title.tmdb_id}
                 mediaType={title.media_type}
-              />
-
-              {title.media_type === 'movie' && (
-                <MovieWatchBar titleId={title.id} />
-              )}
-              {title.media_type === 'tv' && seasons.length > 0 && (
-                <TvWatchBar titleId={title.id} tmdbId={title.tmdb_id} seasons={seasons} />
-              )}
-
-              <View style={[styles.divider, { backgroundColor: c.border }]} />
-
-              <RatingBar
-                titleId={title.id}
-                tmdbId={title.tmdb_id}
-                mediaType={title.media_type}
+                seasons={seasons}
               />
 
               {title.overview ? (
@@ -275,6 +250,12 @@ export default function TitleDetailScreen() {
                   {title.overview}
                 </ThemedText>
               ) : null}
+
+              <RatingBar
+                titleId={title.id}
+                tmdbId={title.tmdb_id}
+                mediaType={title.media_type}
+              />
 
               {seasons.length > 0 && (
                 <View style={styles.seasons}>
@@ -396,86 +377,13 @@ export default function TitleDetailScreen() {
   );
 }
 
-const POSTER_W = 110;
-/** The strip under the hero text where the still fades into the page. */
-const HERO_FADE = 56;
-const BACKDROP_HEIGHT = 320 + HERO_FADE;
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingBottom: Spacing.six },
-  backdropWrap: {
-    height: BACKDROP_HEIGHT,
-    justifyContent: 'flex-end',
-    backgroundColor: Hero.letterbox,
-  },
-  // The film-frame cue: a true-black letterbox bar across the top of the still.
-  letterboxTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 22,
-    backgroundColor: Hero.letterbox,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    gap: Spacing.three,
-    padding: Spacing.three,
-    paddingBottom: Spacing.three + HERO_FADE,
-    alignItems: 'flex-end',
-  },
-  poster: {
-    width: POSTER_W,
-    height: POSTER_W * 1.5,
-    borderRadius: 8,
-    backgroundColor: Hero.scrim,
-    borderWidth: 1,
-    borderColor: Hero.hairline,
-  },
-  headerText: { flex: 1, gap: Spacing.one, paddingBottom: Spacing.one },
-  eyebrow: {
-    fontFamily: Type.semibold,
-    fontSize: 12,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: Glow,
-  },
-  titleText: {
-    fontFamily: Type.display,
-    color: Hero.text,
-    fontSize: 30,
-    lineHeight: 34,
-    letterSpacing: -0.6,
-  },
-  metaText: {
-    fontFamily: Type.semibold,
-    fontSize: 12,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: Hero.textMuted,
-    textShadowColor: Hero.shadow,
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
-  pills: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
-  pill: {
-    backgroundColor: Hero.pill,
-    borderWidth: 1,
-    borderColor: Hero.border,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  pillText: {
-    fontFamily: Type.semibold,
-    color: Hero.text,
-    fontSize: 11,
-    letterSpacing: 0.5,
-  },
-  pillWb: { borderColor: Glow },
-  pillWbText: { color: Glow },
-  body: { padding: Spacing.three, gap: Spacing.three },
+  heroFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '45%' },
+  longTitle: { fontSize: 30, lineHeight: 36 },
+  titleBlock: { paddingHorizontal: Spacing.three, gap: Spacing.one },
+  body: { padding: Spacing.three, gap: Spacing.four },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: Spacing.one },
   reviews: { gap: Spacing.two },
   overview: { lineHeight: 22 },
@@ -486,7 +394,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: Spacing.three,
     paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.two,
+    borderRadius: 18,
     gap: Spacing.two,
   },
   seasonName: { flex: 1 },

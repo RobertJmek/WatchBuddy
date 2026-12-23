@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { WatchButton, WatchSummary } from '@/components/movie-watch-bar';
@@ -70,10 +70,17 @@ export function TvWatchBar({
   titleId,
   tmdbId,
   seasons,
+  quiet,
+  beside,
+  below,
 }: {
   titleId: string;
   tmdbId: number;
   seasons: SeasonRow[];
+  /** The next episode's button is the main one. */
+  quiet?: boolean;
+  beside?: ReactNode;
+  below?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -158,7 +165,11 @@ export function TvWatchBar({
 
   return (
     <View style={styles.container}>
-      <WatchButton label="Log whole series" busy={busy} onPress={logSeries} />
+      <View style={styles.actions}>
+        <WatchButton label="Log whole series" quiet={quiet} busy={busy} onPress={logSeries} />
+        {beside}
+      </View>
+      {below}
       <WatchSummary
         count={passesQ.data?.passes ?? 0}
         lastAt={passesQ.data?.lastAt ?? null}
@@ -172,5 +183,6 @@ export function TvWatchBar({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: Spacing.two },
+  container: { gap: 12 },
+  actions: { flexDirection: 'row', gap: Spacing.two },
 });

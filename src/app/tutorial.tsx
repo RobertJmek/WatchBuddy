@@ -25,10 +25,10 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconSymbol, type IconName } from '@/components/icon-symbol';
-import { LibraryStatusBar } from '@/components/library-status-bar';
 import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { RatingBar } from '@/components/rating-bar';
+import { StatusControl } from '@/components/title-actions';
 import { SearchRow } from '@/components/search-row';
 import { Step } from '@/components/step';
 import { SwipeNav } from '@/components/swipe-nav';
@@ -565,9 +565,8 @@ function SwipeTry({
 }
 
 /**
- * A miniature of the title page around the real control: the same letterboxed
- * backdrop, poster, display title and meta line, so the user recognises where
- * rating and statuses live in the app.
+ * The title's still, poster and name around the real control, so the user
+ * recognises where rating and statuses live in the app.
  */
 function TitleControl({ title, control }: { title: SearchResult; control: 'rating' | 'status' }) {
   const c = useTheme();
@@ -621,7 +620,7 @@ function TitleControl({ title, control }: { title: SearchResult; control: 'ratin
           control === 'rating' ? (
             <RateBlock row={row} />
           ) : (
-            <LibraryStatusBar titleId={row.id} tmdbId={row.tmdb_id} mediaType={row.media_type} />
+            <StatusControl titleId={row.id} tmdbId={row.tmdb_id} mediaType={row.media_type} />
           )
         ) : q.isError ? (
           <ThemedText type="small" style={{ color: c.textSecondary }}>
@@ -647,9 +646,9 @@ function RateBlock({ row }: { row: TitleRow }) {
     <View>
       <RatingBar titleId={row.id} tmdbId={row.tmdb_id} mediaType={row.media_type} />
       {/* A ghost fingertip gliding over the real scale until the first rating.
-          Its band sits where RatingBar draws the scale: under the "Your rating"
-          label (16pt line + 8pt gap), one 38pt row of chips. Move it if that
-          layout changes. */}
+          Its band sits where RatingBar's card draws the scale: 16pt of padding, a
+          46pt heading and a 16pt gap down, one 38pt row of chips. Move it if
+          that layout changes. */}
       {!rated && !reduced && (
         <Animated.View
           pointerEvents="none"
@@ -778,7 +777,7 @@ function PeopleResults({ text }: { text: string }) {
 
 const DEMO_TABS: { label: string; icon: IconName; hint: string }[] = [
   { label: 'Feed', icon: 'rectangle.stack.fill', hint: 'What your friends are watching' },
-  { label: 'Library', icon: 'film', hint: 'Everything you track' },
+  { label: 'Library', icon: 'books.vertical', hint: 'Everything you track' },
   { label: 'Search', icon: 'magnifyingglass', hint: 'Find titles and people' },
   { label: 'Profile', icon: 'person.crop.circle', hint: 'Your diary, ratings and stats' },
 ];
@@ -986,7 +985,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   pageBody: { padding: Spacing.three, paddingTop: Spacing.two },
-  ghostBand: { position: 'absolute', top: 24, height: 38, left: 0, right: 0 },
+  ghostBand: { position: 'absolute', top: 78, height: 38, left: Spacing.three, right: Spacing.three },
   ghostFinger: {
     position: 'absolute',
     top: 5,

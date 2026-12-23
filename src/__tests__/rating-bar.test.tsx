@@ -106,3 +106,17 @@ it('a first rating logs the movie as watched', async () => {
     expect(watches.ensureWatched).toHaveBeenCalledWith(expect.anything(), { onlyIfUntouched: true }),
   );
 });
+
+it('says the rating in one large number that follows the finger', async () => {
+  await open(rated(7));
+  expect(screen.getByLabelText('Your rating: 7 out of 10')).toBeTruthy();
+  jest.mocked(ratings.getRating).mockResolvedValue(rated(10));
+  await act(() =>
+    fireGestureHandler(getByGestureTestId('rating-pan'), [
+      { state: State.BEGAN, x: 100 },
+      { state: State.ACTIVE, x: 100 },
+      { state: State.END, x: 285 },
+    ]),
+  );
+  expect(await screen.findByLabelText('Your rating: 10 out of 10')).toBeTruthy();
+});
