@@ -185,6 +185,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: Spacing.three,
   },
-  poster: { width: 48, height: 72, borderRadius: 8, backgroundColor: PlaceholderBg },
+  poster: { width: 48, height: 72, borderRadius: 12, backgroundColor: PlaceholderBg },
   body: { flex: 1, gap: Spacing.half },
 });

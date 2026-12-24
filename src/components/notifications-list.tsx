@@ -148,12 +148,11 @@ export function NotificationsList({
         // One ask at a time: the push card first (ADR 0039), the gesture tip after.
         ListHeaderComponent={
           <>
-            <PushCard style={styles.tip} />
+            <PushCard />
             {notifications.length > 0 && !pushCardOpen && (
               <Tip
                 id="notification-dismiss"
                 text="Swipe a notification right to dismiss it."
-                style={styles.tip}
               />
             )}
           </>
@@ -177,5 +176,4 @@ const styles = StyleSheet.create({
   // view within 2.5 s of mounting never attaches (#148).
   hidden: { ...StyleSheet.absoluteFill, opacity: 0, pointerEvents: 'none' },
   list: { gap: Spacing.two, paddingVertical: Spacing.two, flexGrow: 1 },
-  tip: { marginHorizontal: Spacing.four },
 });

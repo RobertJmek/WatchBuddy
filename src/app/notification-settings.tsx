@@ -1,14 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
-import { Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Switch } from 'react-native';
 
 import { BarButton } from '@/components/bottom-bar';
+import { Group, GroupRow } from '@/components/group';
 import { Intro } from '@/components/intro';
-import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Accent, Spacing } from '@/constants/theme';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
-import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticToggle } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
 import {
@@ -34,7 +33,6 @@ const ROWS: { key: keyof PushSettings; label: string; note: string }[] = [
  * the system has said no — iOS never asks twice).
  */
 export default function NotificationSettingsScreen() {
-  const c = useTheme();
   const bottomGap = useBottomGap();
   const queryClient = useQueryClient();
   const [permission, setPermission] = usePushPermission();
@@ -87,25 +85,24 @@ export default function NotificationSettingsScreen() {
         <Intro title="Notifications" body={permission ? body : undefined} />
 
         {granted && settings && (
-          <View>
+          <Group>
             {ROWS.map((row) => (
-              <View key={row.key} style={[styles.row, { borderBottomColor: c.border }]}>
-                <View style={styles.rowText}>
-                  <ThemedText type="label">{row.label}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {row.note}
-                  </ThemedText>
-                </View>
-                <Switch
-                  value={settings[row.key]}
-                  onValueChange={(v) => toggle(row.key, v)}
-                  trackColor={{ true: Accent }}
-                  accessibilityLabel={row.label}
-                  accessibilityHint={row.note}
-                />
-              </View>
+              <GroupRow
+                key={row.key}
+                label={row.label}
+                note={row.note}
+                trailing={
+                  <Switch
+                    value={settings[row.key]}
+                    onValueChange={(v) => toggle(row.key, v)}
+                    trackColor={{ true: Accent }}
+                    accessibilityLabel={row.label}
+                    accessibilityHint={row.note}
+                  />
+                }
+              />
             ))}
-          </View>
+          </Group>
         )}
 
         {granted && isError && (
@@ -125,12 +122,4 @@ export default function NotificationSettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.five },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingVertical: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowText: { flex: 1, gap: Spacing.half },
 });

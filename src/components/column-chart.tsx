@@ -78,7 +78,10 @@ export function ColumnChart({
             accessibilityState={{ selected: i === index }}
             accessibilityLabel={`${x.label}, ${x.count.toLocaleString('en-US')}`}>
             <View style={styles.plot}>
-              <Bar height={x.count === 0 ? 0 : Math.max(4, (x.count / max) * PLOT)} order={i} />
+              <Bar
+                height={x.count === 0 ? 0 : Math.max(4, (x.count / max) * PLOT)}
+                order={i}
+              />
             </View>
             <ThemedText
               style={[styles.label, { color: i === index ? c.text : c.textSecondary }]}
@@ -97,7 +100,9 @@ function Bar({ height, order }: { height: number; order: number }) {
   const c = useTheme();
   const grown = useSharedValue(0);
   useEffect(() => {
-    grown.set(withDelay(order * 25, withTiming(height, { duration: 500, easing: EASE_OUT })));
+    grown.set(
+      withDelay(order * 25, withTiming(height, { duration: 500, easing: EASE_OUT })),
+    );
   }, [height, order, grown]);
   const style = useAnimatedStyle(() => ({ height: Math.max(2, grown.value) }));
   return (
@@ -112,7 +117,12 @@ const styles = StyleSheet.create({
   value: { fontFamily: Type.display, fontSize: 28, lineHeight: 34 },
   row: { flexDirection: 'row' },
   lens: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 14 },
-  column: { flex: 1, alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two },
+  column: {
+    flex: 1,
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
   plot: { height: PLOT, width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
   bar: { width: '56%', maxWidth: 24, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   label: { fontSize: 11, lineHeight: 14 },

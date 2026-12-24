@@ -22,7 +22,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
 import { UpNext, yourWeekOptions } from '@/components/up-next';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
@@ -210,7 +210,7 @@ export default function LibraryScreen() {
         <ThemedText type="meta" style={[styles.eyebrow, { color: c.textSecondary }]}>
           {(() => {
             const { total, shown } = counts;
-            const noun = total === 1 ? 'Title' : 'Titles';
+            const noun = total === 1 ? 'title' : 'titles';
             // Say so when you're looking at a slice — a vanished shelf is
             // otherwise indistinguishable from an emptied one.
             return narrowed && shown !== total
@@ -378,8 +378,9 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   inputRow: { justifyContent: 'center', marginBottom: Spacing.two },
   input: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.five + Spacing.two,
     paddingVertical: Spacing.three,
     fontSize: 16,

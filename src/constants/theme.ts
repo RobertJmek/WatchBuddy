@@ -58,12 +58,6 @@ export const Colors = {
 export const Glow = '#E8B23A';
 
 /**
- * Neutral hairline that reads on either theme. For static `StyleSheet` values
- * that can't reach the per-scheme `Colors.border`.
- */
-export const NeutralBorder = '#8888';
-
-/**
  * The title screen's poster hero sits on a photograph, so it doesn't follow the
  * light/dark theme — it is always the theater: true-black letterbox bars and
  * warm projector-light type, whichever scheme the rest of the app is in. These

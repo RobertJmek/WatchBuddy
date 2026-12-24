@@ -8,11 +8,13 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Ambient } from '@/components/ambient';
 import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
+import { Group, GroupRow } from '@/components/group';
 import { IconSymbol } from '@/components/icon-symbol';
 import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
+import { FollowCounts, Totals } from '@/components/totals';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
 import { PlaceholderBg, Spacing } from '@/constants/theme';
@@ -151,38 +153,11 @@ export default function ProfileScreen() {
           ) : null}
 
           {myId ? (
-            <View style={styles.counts}>
-              <Pressable
-                style={styles.countItem}
-                onPress={() =>
-                  router.push({
-                    pathname: '/user/[id]/followers',
-                    params: { id: myId },
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`${counts?.followers ?? 0} followers`}>
-                <ThemedText type="smallBold">{counts?.followers ?? 0}</ThemedText>
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  {' followers'}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={styles.countItem}
-                onPress={() =>
-                  router.push({
-                    pathname: '/user/[id]/following',
-                    params: { id: myId },
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`Following ${counts?.following ?? 0} people`}>
-                <ThemedText type="smallBold">{counts?.following ?? 0}</ThemedText>
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  {' following'}
-                </ThemedText>
-              </Pressable>
-            </View>
+            <FollowCounts
+              userId={myId}
+              followers={counts?.followers ?? 0}
+              following={counts?.following ?? 0}
+            />
           ) : null}
 
           <Button
@@ -201,20 +176,8 @@ export default function ProfileScreen() {
               <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
             </View>
             {totals && (
-              <Animated.View entering={FadeIn.duration(300)} style={styles.totals}>
-                {totals.map((total) => {
-                  const [n, ...unit] = total.split(' ');
-                  return (
-                    <View key={unit.join(' ')} style={styles.total}>
-                      <ThemedText type="subtitle" numberOfLines={1} adjustsFontSizeToFit>
-                        {n}
-                      </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                        {unit.join(' ')}
-                      </ThemedText>
-                    </View>
-                  );
-                })}
+              <Animated.View entering={FadeIn.duration(300)}>
+                <Totals items={totals} />
               </Animated.View>
             )}
           </PressScale>
@@ -260,39 +223,31 @@ export default function ProfileScreen() {
             onPressHeader={openFavorites}
           />
 
-          <View style={[styles.group, { backgroundColor: c.backgroundElement }]}>
-            <Pressable
-              style={styles.link}
+          <Group>
+            <GroupRow
+              label="View my profile"
               onPress={() =>
                 myId && router.push({ pathname: '/user/[id]', params: { id: myId } })
               }
-              accessibilityRole="button"
-              accessibilityLabel="View my profile">
-              <ThemedText type="label">View my profile</ThemedText>
-              <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-            </Pressable>
+            />
             {pushSupported && (
-              <Pressable
-                style={[styles.link, styles.divided, { borderTopColor: c.border }]}
+              <GroupRow
+                label="Notifications"
                 onPress={() => router.push('/notification-settings')}
-                accessibilityRole="button"
-                accessibilityLabel="Notifications">
-                <ThemedText type="label">Notifications</ThemedText>
-                <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-              </Pressable>
+              />
             )}
-            <Pressable
-              style={[styles.link, styles.divided, { borderTopColor: c.border }]}
+            <GroupRow
+              label="Theme"
               onPress={cycle}
-              accessibilityRole="button"
               accessibilityLabel={`Theme: ${THEME_LABEL[pref]}`}
-              accessibilityHint="Cycles between light, dark and system">
-              <ThemedText type="label">Theme</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {THEME_LABEL[pref]}
-              </ThemedText>
-            </Pressable>
-          </View>
+              accessibilityHint="Cycles between light, dark and system"
+              trailing={
+                <ThemedText type="small" themeColor="textSecondary">
+                  {THEME_LABEL[pref]}
+                </ThemedText>
+              }
+            />
+          </Group>
 
           <Button
             title="Sign out"
@@ -325,17 +280,8 @@ const styles = StyleSheet.create({
   identity: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   identityText: { flex: 1, gap: Spacing.half },
   bio: { lineHeight: 21 },
-  counts: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.three,
-  },
-  countItem: { flexDirection: 'row', alignItems: 'center' },
   card: { borderRadius: 28, padding: 20, gap: Spacing.three },
   cardHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  totals: { flexDirection: 'row', gap: Spacing.three },
-  total: { flex: 1 },
   diary: { flexDirection: 'row', alignItems: 'center' },
   // Wide enough for three posters fanned out, 16pt apart.
   fan: { width: 88, height: 78 },
@@ -348,12 +294,4 @@ const styles = StyleSheet.create({
     backgroundColor: PlaceholderBg,
   },
   cardText: { flex: 1, gap: Spacing.half },
-  group: { borderRadius: 28, paddingHorizontal: 20 },
-  link: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth },
 });

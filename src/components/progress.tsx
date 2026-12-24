@@ -19,7 +19,10 @@ export function Progress({ share, delay = 0 }: { share: number; delay?: number }
   const filled = useSharedValue(0);
   useEffect(() => {
     filled.set(
-      withDelay(delay, withTiming(share, { duration: 500, easing: Easing.bezier(0.23, 1, 0.32, 1) })),
+      withDelay(
+        delay,
+        withTiming(share, { duration: 500, easing: Easing.bezier(0.23, 1, 0.32, 1) }),
+      ),
     );
   }, [share, delay, filled]);
   // Any progress at all shows at least a dot of it.

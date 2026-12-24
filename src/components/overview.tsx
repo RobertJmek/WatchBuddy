@@ -26,4 +26,6 @@ export function Overview({ text }: { text: string }) {
   );
 }
 
-const styles = StyleSheet.create({ wrap: { gap: Spacing.one, alignItems: 'flex-start' } });
+const styles = StyleSheet.create({
+  wrap: { gap: Spacing.one, alignItems: 'flex-start' },
+});

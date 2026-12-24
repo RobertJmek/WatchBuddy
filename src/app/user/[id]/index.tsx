@@ -22,9 +22,11 @@ import { RowSkeletonList, Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { DiaryRow } from '@/components/diary-row';
 import { RatedReviewRow } from '@/components/rated-review-row';
+import { FollowCounts, Totals } from '@/components/totals';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { plural, watchTime } from '@/lib/format';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
 import { openTitle } from '@/lib/navigation';
@@ -40,19 +42,6 @@ import { useBottomGap } from '@/hooks/use-bottom-gap';
 // The landing page in docs/u/ (ADR 0038). Its shape is frozen: every link
 // anyone has shared points at it.
 const PROFILE_LINK = 'https://robertjmek.github.io/WatchBuddy/u/?id=';
-
-
-function StatCard({ value, label }: { value: string; label: string }) {
-  const c = useTheme();
-  return (
-    <View style={[styles.statCard, { backgroundColor: c.backgroundElement }]}>
-      <ThemedText themeColor="tint" style={styles.statValue}>{value}</ThemedText>
-      <ThemedText type="small" style={{ color: c.textSecondary }}>
-        {label}
-      </ThemedText>
-    </View>
-  );
-}
 
 export default function UserProfileScreen() {
   const bottomGap = useBottomGap();
@@ -240,32 +229,7 @@ export default function UserProfileScreen() {
         <ThemedText style={styles.bio}>{profile.bio}</ThemedText>
       ) : null}
 
-      <View style={styles.counts}>
-        <Pressable
-          style={styles.countItem}
-          onPress={() =>
-            router.push({ pathname: '/user/[id]/followers', params: { id } })
-          }
-          accessibilityRole="button"
-          accessibilityLabel={`${followers} followers`}>
-          <ThemedText type="smallBold">{followers}</ThemedText>
-          <ThemedText type="small" style={{ color: c.textSecondary }}>
-            {' followers'}
-          </ThemedText>
-        </Pressable>
-        <Pressable
-          style={styles.countItem}
-          onPress={() =>
-            router.push({ pathname: '/user/[id]/following', params: { id } })
-          }
-          accessibilityRole="button"
-          accessibilityLabel={`Following ${following} people`}>
-          <ThemedText type="smallBold">{following}</ThemedText>
-          <ThemedText type="small" style={{ color: c.textSecondary }}>
-            {' following'}
-          </ThemedText>
-        </Pressable>
-      </View>
+      <FollowCounts userId={id} followers={followers} following={following} />
 
       {!isMe && followingNow !== undefined ? (
         <FollowButton
@@ -278,25 +242,21 @@ export default function UserProfileScreen() {
       {/* First load has no cached stats yet — show placeholders instead of a
           row of zeros (misreads as "this person watched nothing"). */}
       {statsQ.isLoading ? (
-        <View style={styles.statRow}>
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} style={styles.statSkeleton} />
-          ))}
-        </View>
+        <Skeleton style={styles.stats} />
       ) : (
-        <View style={styles.statRow}>
-          <StatCard value={String(stats?.distinctTitles ?? 0)} label="Titles" />
-          <StatCard value={String(stats?.totalMovieWatches ?? 0)} label="Movies" />
-          <StatCard value={String(stats?.totalEpisodeWatches ?? 0)} label="Episodes" />
-          <StatCard
-            value={String(Math.round((stats?.totalMinutes ?? 0) / 60))}
-            label="Hours"
+        <View
+          style={[styles.stats, styles.statsCard, { backgroundColor: c.backgroundElement }]}>
+          <Totals
+            items={[
+              `${watchTime(stats?.totalMinutes ?? 0)} watched`,
+              plural(stats?.totalMovieWatches ?? 0, 'movie'),
+              plural(stats?.totalEpisodeWatches ?? 0, 'episode'),
+            ]}
           />
         </View>
       )}
 
-      {/* Taste — what this person actually watches. Open, airy layout in the
-          app's eyebrow style rather than a boxed card. */}
+      {/* Taste: what this person actually watches. */}
       {stats && stats.topGenres.length > 0 && (
         <View style={styles.taste}>
           <View style={styles.genreChips}>
@@ -310,20 +270,20 @@ export default function UserProfileScreen() {
           </View>
           {stats.topActors.length > 0 && (
             <View style={styles.tasteBlock}>
-              <ThemedText type="meta" style={{ color: c.textSecondary }}>
+              <ThemedText type="small" themeColor="textSecondary">
                 Often watches
               </ThemedText>
-              <ThemedText type="small" numberOfLines={1}>
+              <ThemedText type="smallBold" numberOfLines={1}>
                 {stats.topActors.slice(0, 3).map((a) => a.name).join(' · ')}
               </ThemedText>
             </View>
           )}
           {stats.topDirectors.length > 0 && (
             <View style={styles.tasteBlock}>
-              <ThemedText type="meta" style={{ color: c.textSecondary }}>
+              <ThemedText type="small" themeColor="textSecondary">
                 Favorite directors
               </ThemedText>
-              <ThemedText type="small" numberOfLines={1}>
+              <ThemedText type="smallBold" numberOfLines={1}>
                 {stats.topDirectors.slice(0, 3).map((d) => d.name).join(' · ')}
               </ThemedText>
             </View>
@@ -502,28 +462,8 @@ const styles = StyleSheet.create({
   list: { padding: Spacing.three, gap: Spacing.two },
   header: { alignItems: 'center', gap: Spacing.two, marginBottom: Spacing.three },
   bio: { textAlign: 'center', lineHeight: 21 },
-  counts: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    marginTop: Spacing.one,
-  },
-  countItem: { flexDirection: 'row', alignItems: 'center' },
-  statRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    alignSelf: 'stretch',
-    marginTop: Spacing.two,
-  },
-  statCard: {
-    flex: 1,
-    borderRadius: Spacing.three,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-    gap: Spacing.half,
-  },
-  statSkeleton: { flex: 1, height: 80, borderRadius: Spacing.three },
-  statValue: { fontSize: 22, fontWeight: '800' },
+  stats: { alignSelf: 'stretch', height: 92, borderRadius: 24, marginTop: Spacing.two },
+  statsCard: { justifyContent: 'center', paddingHorizontal: 20 },
   recentHeading: { alignSelf: 'flex-start', marginTop: Spacing.three },
   taste: {
     alignSelf: 'stretch',

@@ -11,7 +11,6 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   Platform,
   RefreshControl,
   ScrollView,
@@ -27,11 +26,13 @@ import { EmptyState } from '@/components/empty-state';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { RowSkeleton } from '@/components/skeleton';
+import { Button } from '@/components/button';
+import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { DiaryDayCard, titleKey } from '@/components/diary-day-card';
 import { DiaryStrip } from '@/components/diary-strip';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Spacing } from '@/constants/theme';
+import { Accent, AccentText, Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess } from '@/lib/haptics';
@@ -326,46 +327,28 @@ export default function DiaryScreen() {
         })()}
 
       {Platform.OS === 'ios' && (
-        <Modal
+        <Sheet
           visible={!!picking}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setPicking(null)}>
-          <Pressable
-            dim={false}
-            style={styles.backdrop}
-            onPress={() => setPicking(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Close date picker">
-            <Pressable
-              dim={false}
-              style={[styles.sheet, { backgroundColor: c.background }]}
-              onPress={(e) => e.stopPropagation()}>
-              <DateTimePicker
-                mode="date"
-                display="inline"
-                value={picking === 'end' ? customEnd : customStart}
-                maximumDate={picking === 'end' ? today : customEnd}
-                minimumDate={picking === 'end' ? customStart : undefined}
-                onValueChange={(_, date) => {
-                  const day = startOfDay(date);
-                  if (picking === 'start') setCustomStart(day);
-                  else setCustomEnd(day);
-                }}
-              />
-              <Pressable
-                style={styles.doneBtn}
-                onPress={() => setPicking(null)}
-                accessibilityRole="button">
-                <ThemedText style={styles.doneText}>Done</ThemedText>
-              </Pressable>
-            </Pressable>
-          </Pressable>
-        </Modal>
+          onClose={() => setPicking(null)}
+          closeLabel="Close date picker">
+          <DateTimePicker
+            mode="date"
+            display="inline"
+            value={picking === 'end' ? customEnd : customStart}
+            maximumDate={picking === 'end' ? today : customEnd}
+            minimumDate={picking === 'end' ? customStart : undefined}
+            onValueChange={(_, date) => {
+              const day = startOfDay(date);
+              if (picking === 'start') setCustomStart(day);
+              else setCustomEnd(day);
+            }}
+          />
+          <Button title="Done" onPress={() => setPicking(null)} />
+        </Sheet>
       )}
 
-      {/* Watch-day editor: Android uses the system dialog, iOS the same modal
-          sheet pattern as the custom range picker above. */}
+      {/* Watch-day editor: Android uses the system dialog, iOS the same
+          sheet as the custom range picker above. */}
       {editing && Platform.OS === 'android' && (
         <DateTimePicker
           mode="date"
@@ -380,36 +363,24 @@ export default function DiaryScreen() {
       )}
 
       {Platform.OS === 'ios' && (
-        <Modal
+        <Sheet
           visible={!!editing}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setEditing(null)}>
-          <Pressable
-            dim={false}
-            style={styles.backdrop}
-            onPress={() => setEditing(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Close date picker">
-            <Pressable
-              dim={false}
-              style={[styles.sheet, { backgroundColor: c.background }]}
-              onPress={(e) => e.stopPropagation()}>
-              {editing && (
-                <DateTimePicker
-                  mode="date"
-                  display="inline"
-                  value={new Date(editing.watched_at)}
-                  maximumDate={today}
-                  onValueChange={(_, date) => {
-                    const entry = editing;
-                    saveWatchDay(entry, startOfDay(date));
-                  }}
-                />
-              )}
-            </Pressable>
-          </Pressable>
-        </Modal>
+          onClose={() => setEditing(null)}
+          closeLabel="Close date picker">
+          <ThemedText type="subtitle">Watched on</ThemedText>
+          {editing && (
+            <DateTimePicker
+              mode="date"
+              display="inline"
+              value={new Date(editing.watched_at)}
+              maximumDate={today}
+              onValueChange={(_, date) => {
+                const entry = editing;
+                saveWatchDay(entry, startOfDay(date));
+              }}
+            />
+          )}
+        </Sheet>
       )}
 
       {!loading && !term && calendar.length > 0 && (
@@ -510,8 +481,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.three,
   },
   searchInput: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.five + Spacing.two,
     paddingVertical: Spacing.three,
     fontSize: 16,
@@ -540,28 +512,9 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.half,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
+    paddingVertical: 12,
+    borderRadius: 20,
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: Spacing.three,
-  },
-  sheet: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  doneBtn: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-    backgroundColor: Accent,
-  },
-  doneText: { color: AccentText, fontWeight: '700' },
   strip: { zIndex: 1 },
   fade: { position: 'absolute', top: '100%', left: 0, right: 0, height: 24 },
   skeletons: { padding: Spacing.three, gap: Spacing.two },

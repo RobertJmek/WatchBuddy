@@ -7,8 +7,9 @@ import { Avatar } from '@/components/avatar';
 import { IconSymbol } from '@/components/icon-symbol';
 import { handleOf, useModerationMenu } from '@/components/moderation-menu';
 import { Pressable } from '@/components/pressable';
+import { Score } from '@/components/score';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing, Type } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticToggle } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
@@ -146,17 +147,7 @@ export const ReviewRow = memo(function ReviewRow({
               .join(' · ')}
           </ThemedText>
         </View>
-        <View
-          style={styles.score}
-          accessible
-          accessibilityLabel={`Rated ${review.value} out of 10`}>
-          <ThemedText themeColor="glow" style={styles.scoreValue}>
-            {review.value}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            /10
-          </ThemedText>
-        </View>
+        <Score value={review.value} />
       </View>
 
       <ThemedText>{review.review}</ThemedText>
@@ -251,8 +242,6 @@ const styles = StyleSheet.create({
   card: { borderRadius: 24, padding: Spacing.three, gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   who: { flex: 1 },
-  score: { flexDirection: 'row', alignItems: 'baseline' },
-  scoreValue: { fontFamily: Type.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   footer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   // The heart and the replies are buttons, so they look like ones.
   action: {

@@ -3,30 +3,31 @@ import { Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
-import {
-  KeyboardStickyView,
-  useKeyboardState,
-} from 'react-native-keyboard-controller';
+import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Image } from 'expo-image';
 
 import type { MenuAction } from '@/components/action-menu';
+import { Ambient } from '@/components/ambient';
 import { Avatar } from '@/components/avatar';
 import { EmptyState } from '@/components/empty-state';
 import { IconSymbol } from '@/components/icon-symbol';
 import { handleOf, useModerationMenu } from '@/components/moderation-menu';
+import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { RowSkeletonList } from '@/components/skeleton';
+import { Score } from '@/components/score';
 import { SwipeNav } from '@/components/swipe-nav';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Spacing } from '@/constants/theme';
+import { Accent, AccentText, PlaceholderBg, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticToggle } from '@/lib/haptics';
+import { plural } from '@/lib/format';
 import { keys } from '@/lib/keys';
+import { openTitle } from '@/lib/navigation';
 import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { likeReview, setReviewText, unlikeReview } from '@/lib/ratings';
 import { useKeyboardButtonLift } from '@/components/keyboard-dismiss-button';
@@ -37,10 +38,18 @@ import {
   getReviewThread,
   type ReplyItem,
 } from '@/lib/replies';
+import { getTitleById, imageUrl } from '@/lib/tmdb';
 
 function nameOf(r: { display_name: string | null; username: string | null }) {
   return r.display_name?.trim() || (r.username ? `@${r.username}` : 'User');
 }
+
+const formatDay = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 
 /**
  * A review plus its reply thread and like footer. Mounted by /review/[ratingId],
@@ -130,7 +139,7 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
   const openReplyMenu = (item: ReplyItem) => openMenu(actionsFor(item));
 
   function confirmDelete(item: ReplyItem) {
-    Alert.alert('Delete this reply?', 'A "[deleted comment]" placeholder remains.', [
+    Alert.alert('Delete this reply?', '"Deleted reply" stays in its place.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -148,6 +157,14 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
   }
 
   const review = data?.review;
+  // Which title it is about. Its own query: the thread's cached shape is shipped.
+  const titleId = review?.entityId ?? '';
+  const { data: title } = useQuery({
+    queryKey: keys.titleById(titleId),
+    queryFn: () => getTitleById(titleId),
+    enabled: !!titleId,
+    staleTime: Infinity,
+  });
 
   // Own-review actions (⋯ menu on the review card). Edit is text-only; the score
   // is changed from the title page. Delete clears the text but keeps the row
@@ -174,7 +191,10 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
       name: nameOf(review),
     };
     openMenu([
-      { label: 'Report', run: () => report('review', review.ratingId, () => router.back()) },
+      {
+        label: 'Report',
+        run: () => report('review', review.ratingId, () => router.back()),
+      },
       {
         label: `Block ${handleOf(author)}`,
         destructive: true,
@@ -305,260 +325,318 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ headerShown: true, title: 'Review' }} />
+      <Ambient posterPath={title?.poster_path} />
       {/* Its own SwipeNav (for the pull) must also own back: nested inside the
           root layout's, the outer one never fires. */}
       <SwipeNav
         onSwipeRight={dismiss}
         pullDown={{ onPull: dismiss, zoneHeight: PULL_ZONE_HEIGHT, atTop }}>
-      <View style={styles.container}>
-        {unavailable ? (
-          // The review is gone or hidden from you (removed, reported, or its
-          // author and you have blocked each other) — a skeleton would spin forever.
-          <EmptyState
-            icon="bubble"
-            title="This review isn't available"
-            hint="It may have been removed."
-          />
-        ) : isLoading || !review ? (
-          <RowSkeletonList count={3} />
-        ) : (
-          <Animated.FlatList
-            data={data.replies}
-            keyExtractor={(r) => r.id}
-            onScroll={scrollHandler}
-            contentContainerStyle={[
-              styles.list,
-              keyboard.isVisible && { paddingBottom: keyboard.height + 72 },
-            ]}
-            keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={
-              <View
-                style={[styles.reviewCard, { backgroundColor: c.backgroundElement }]}>
-                <View style={styles.top}>
-                  <Pressable
-                    style={styles.topProfile}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/user/[id]',
-                        params: { id: review.userId },
-                      })
-                    }>
-                    <Avatar uri={review.avatar_url} name={nameOf(review)} size={32} />
-                    <View style={styles.who}>
-                      <ThemedText type="smallBold" numberOfLines={1}>
-                        {nameOf(review)}
-                      </ThemedText>
-                      {review.username && (
-                        <ThemedText type="small" style={{ color: c.textSecondary }}>
-                          @{review.username}
-                        </ThemedText>
+        <View style={styles.container}>
+          {unavailable ? (
+            // The review is gone or hidden from you (removed, reported, or its
+            // author and you have blocked each other) — a skeleton would spin forever.
+            <EmptyState
+              icon="bubble"
+              title="This review isn't available"
+              hint="It may have been removed."
+            />
+          ) : isLoading || !review ? (
+            <RowSkeletonList count={3} />
+          ) : (
+            <Animated.FlatList
+              data={data.replies}
+              keyExtractor={(r) => r.id}
+              onScroll={scrollHandler}
+              contentContainerStyle={[
+                styles.list,
+                keyboard.isVisible && { paddingBottom: keyboard.height + 72 },
+              ]}
+              keyboardShouldPersistTaps="handled"
+              ListHeaderComponent={
+                <View style={styles.header}>
+                  {/* Its height is there from the start, so the review doesn't jump. */}
+                  <View style={styles.titleSlot}>
+                    {title && (
+                      <PressScale
+                        style={styles.titleRow}
+                        onPress={() =>
+                          openTitle(router, {
+                            tmdbId: title.tmdb_id,
+                            mediaType: title.media_type,
+                            name: title.title,
+                          })
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`${title.title}, open title`}>
+                        <Image
+                          style={styles.titlePoster}
+                          source={{
+                            uri: imageUrl(title.poster_path, 'w185') ?? undefined,
+                          }}
+                          contentFit="cover"
+                          transition={150}
+                        />
+                        <View style={styles.who}>
+                          <ThemedText type="subtitle" numberOfLines={2}>
+                            {title.title}
+                          </ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {[
+                              title.media_type === 'tv' ? 'TV series' : 'Movie',
+                              title.release_date?.slice(0, 4),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </ThemedText>
+                        </View>
+                        <IconSymbol
+                          name="chevron.right"
+                          size={18}
+                          tintColor={c.textSecondary}
+                        />
+                      </PressScale>
+                    )}
+                  </View>
+                  <View
+                    style={[styles.reviewCard, { backgroundColor: c.backgroundElement }]}>
+                    <View style={styles.top}>
+                      <Pressable
+                        style={styles.topProfile}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/user/[id]',
+                            params: { id: review.userId },
+                          })
+                        }>
+                        <Avatar uri={review.avatar_url} name={nameOf(review)} size={40} />
+                        <View style={styles.who}>
+                          <ThemedText type="label" numberOfLines={1}>
+                            {nameOf(review)}
+                          </ThemedText>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {formatDay(review.updated_at)}
+                          </ThemedText>
+                        </View>
+                      </Pressable>
+                      <Score value={review.value} />
+                      {!editing && (
+                        <Pressable
+                          hitSlop={10}
+                          onPress={review.isMine ? openReviewMenu : openOthersReviewMenu}
+                          accessibilityRole="button"
+                          accessibilityLabel="Review options">
+                          <IconSymbol
+                            name="ellipsis"
+                            size={18}
+                            tintColor={c.textSecondary}
+                          />
+                        </Pressable>
                       )}
                     </View>
-                  </Pressable>
-                  <View style={[styles.score, { borderColor: c.glow }]}>
-                    <ThemedText type="smallBold" style={{ color: c.glow }}>
-                      {review.value}
-                    </ThemedText>
+                    {editing ? (
+                      <View style={styles.editWrap}>
+                        <TextInput
+                          style={[
+                            styles.editInput,
+                            { color: c.text, backgroundColor: c.background },
+                          ]}
+                          value={reviewDraft}
+                          onChangeText={setReviewDraft}
+                          placeholder="Write your review"
+                          placeholderTextColor={c.textSecondary}
+                          maxLength={REVIEW_MAX}
+                          multiline
+                          autoFocus
+                        />
+                        <View style={styles.editActions}>
+                          <Pressable
+                            hitSlop={8}
+                            disabled={savingReview}
+                            onPress={() => setEditing(false)}>
+                            <ThemedText
+                              type="smallBold"
+                              style={{ color: c.textSecondary }}>
+                              Cancel
+                            </ThemedText>
+                          </Pressable>
+                          <PressScale
+                            hitSlop={6}
+                            disabled={savingReview}
+                            onPress={saveReview}
+                            style={[styles.save, savingReview && styles.sendDisabled]}
+                            accessibilityRole="button">
+                            <ThemedText type="smallBold" style={{ color: AccentText }}>
+                              Save
+                            </ThemedText>
+                          </PressScale>
+                        </View>
+                      </View>
+                    ) : review.review ? (
+                      <ThemedText>{review.review}</ThemedText>
+                    ) : null}
+                    {(!review.isMine || likes > 0) && (
+                      <View style={styles.reviewFooter}>
+                        {/* No like button on your own: self-likes don't exist. */}
+                        {!review.isMine && (
+                          <PressScale
+                            onPress={toggleLike}
+                            onLongPress={openLikers}
+                            hitSlop={6}
+                            style={[
+                              styles.likeBtn,
+                              { backgroundColor: c.backgroundSelected },
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
+                            accessibilityState={{ selected: liked }}>
+                            <IconSymbol
+                              name="heart"
+                              size={16}
+                              tintColor={liked ? c.tint : c.textSecondary}
+                            />
+                            <ThemedText
+                              type="smallBold"
+                              themeColor={liked ? 'tint' : 'textSecondary'}>
+                              {liked ? 'Liked' : 'Like'}
+                            </ThemedText>
+                          </PressScale>
+                        )}
+                        {likes > 0 && (
+                          <Pressable
+                            onPress={openLikers}
+                            hitSlop={12}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${plural(likes, 'like')}, see who`}>
+                            <ThemedText type="small" themeColor="textSecondary">
+                              {plural(likes, 'like')}
+                            </ThemedText>
+                          </Pressable>
+                        )}
+                      </View>
+                    )}
                   </View>
-                  {!editing && (
-                    <Pressable
-                      hitSlop={10}
-                      onPress={review.isMine ? openReviewMenu : openOthersReviewMenu}
-                      accessibilityRole="button"
-                      accessibilityLabel="Review options">
-                      <IconSymbol
-                        name="ellipsis"
-                        size={18}
-                        tintColor={c.textSecondary}
-                      />
-                    </Pressable>
+                  {data.replies.length > 0 && (
+                    <ThemedText type="label" accessibilityRole="header">
+                      {data.replies.length === 1
+                        ? '1 reply'
+                        : `${data.replies.length} replies`}
+                    </ThemedText>
                   )}
                 </View>
-                {editing ? (
-                  <View style={styles.editWrap}>
-                    <TextInput
-                      style={[
-                        styles.editInput,
-                        { color: c.text, backgroundColor: c.background },
-                      ]}
-                      value={reviewDraft}
-                      onChangeText={setReviewDraft}
-                      placeholder="Write your review…"
-                      placeholderTextColor={c.textSecondary}
-                      maxLength={REVIEW_MAX}
-                      multiline
-                      autoFocus
-                    />
-                    <View style={styles.editActions}>
-                      <Pressable
-                        hitSlop={8}
-                        disabled={savingReview}
-                        onPress={() => setEditing(false)}>
-                        <ThemedText type="smallBold" style={{ color: c.textSecondary }}>
-                          Cancel
-                        </ThemedText>
-                      </Pressable>
-                      <Pressable hitSlop={8} disabled={savingReview} onPress={saveReview}>
-                        <ThemedText
-                          type="smallBold"
-                          style={{ color: savingReview ? c.textSecondary : c.tint }}>
-                          Save
-                        </ThemedText>
-                      </Pressable>
-                    </View>
-                  </View>
-                ) : review.review ? (
-                  <ThemedText style={styles.text}>{review.review}</ThemedText>
-                ) : null}
-                {review.isMine ? (
-                  // Own review: display-only counter (no self-likes); long-press
-                  // opens the Liked-by list. Hidden entirely when there are none.
-                  likes > 0 ? (
-                    <View style={styles.reviewFooter}>
-                      <Pressable
-                        onLongPress={openLikers}
-                        hitSlop={10}
-                        style={styles.likeBtn}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${likes} likes`}
-                        accessibilityHint="Opens the list of people who liked this">
-                        <IconSymbol name="heart" size={16} tintColor={c.textSecondary} />
-                        <ThemedText type="small" style={{ color: c.textSecondary }}>
-                          {likes}
-                        </ThemedText>
-                      </Pressable>
-                    </View>
-                  ) : null
-                ) : (
-                  <View style={styles.reviewFooter}>
-                    <Pressable
-                      onPress={toggleLike}
-                      onLongPress={openLikers}
-                      hitSlop={10}
-                      style={styles.likeBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
-                      accessibilityState={{ selected: liked }}
-                      accessibilityHint={
-                        likes > 0 ? `${likes} likes. Long press to see who` : undefined
-                      }>
-                      <IconSymbol
-                        name="heart"
-                        size={16}
-                        tintColor={liked ? c.tint : c.textSecondary}
-                      />
-                      {likes > 0 && (
-                        <ThemedText
-                          type="small"
-                          style={{ color: liked ? c.tint : c.textSecondary }}>
-                          {likes}
-                        </ThemedText>
+              }
+              ListEmptyComponent={
+                <ThemedText style={[styles.empty, { color: c.textSecondary }]}>
+                  No replies yet. Write the first one.
+                </ThemedText>
+              }
+              renderItem={({ item }) => (
+                <View style={[styles.reply, item.level === 1 && styles.replyNested]}>
+                  <Avatar uri={item.avatar_url} name={nameOf(item)} size={32} />
+                  <View
+                    style={[styles.replyBody, { backgroundColor: c.backgroundElement }]}>
+                    <View style={styles.replyHeader}>
+                      <ThemedText
+                        type="smallBold"
+                        numberOfLines={1}
+                        style={styles.replyName}>
+                        {nameOf(item)}
+                        {item.isMine ? ' · You' : ''}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {formatDay(item.created_at)}
+                      </ThemedText>
+                      {!item.isDeleted && (
+                        <Pressable
+                          hitSlop={12}
+                          onPress={() => openReplyMenu(item)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Reply options">
+                          <IconSymbol
+                            name="ellipsis"
+                            size={16}
+                            tintColor={c.textSecondary}
+                          />
+                        </Pressable>
                       )}
+                    </View>
+                    {item.isDeleted ? (
+                      <ThemedText
+                        type="small"
+                        style={[styles.deleted, { color: c.textSecondary }]}>
+                        Deleted reply
+                      </ThemedText>
+                    ) : (
+                      <ThemedText>
+                        {item.replyToUsername ? (
+                          <ThemedText type="smallBold" themeColor="tint">
+                            @{item.replyToUsername}{' '}
+                          </ThemedText>
+                        ) : null}
+                        {item.body}
+                      </ThemedText>
+                    )}
+                  </View>
+                </View>
+              )}
+            />
+          )}
+
+          {!editing && !unavailable && (
+            <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+              <SafeAreaView
+                edges={['bottom']}
+                onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}>
+                {replyTo && (
+                  <View style={[styles.replyingTo, { borderTopColor: c.border }]}>
+                    <ThemedText type="small" style={{ color: c.textSecondary }}>
+                      Replying to @{replyTo.username ?? nameOf(replyTo)}
+                    </ThemedText>
+                    <Pressable
+                      hitSlop={8}
+                      onPress={() => setReplyTo(null)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Stop replying">
+                      <IconSymbol name="xmark" size={16} tintColor={c.textSecondary} />
                     </Pressable>
                   </View>
                 )}
-              </View>
-            }
-            ListEmptyComponent={
-              <ThemedText style={[styles.empty, { color: c.textSecondary }]}>
-                No replies yet — start the conversation.
-              </ThemedText>
-            }
-            renderItem={({ item }) => (
-              <View style={[styles.reply, item.level === 1 && styles.replyNested]}>
-                <Avatar uri={item.avatar_url} name={nameOf(item)} size={32} />
-                <View style={styles.replyBody}>
-                  <View style={styles.replyHeader}>
-                    <ThemedText type="small" style={{ color: c.textSecondary }}>
-                      {nameOf(item)}
-                      {item.isMine ? ' · You' : ''}
-                    </ThemedText>
-                    {!item.isDeleted && (
-                      <Pressable
-                        hitSlop={10}
-                        onPress={() => openReplyMenu(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Reply options">
-                        <IconSymbol
-                          name="ellipsis"
-                          size={16}
-                          tintColor={c.textSecondary}
-                        />
-                      </Pressable>
-                    )}
-                  </View>
-                  {item.isDeleted ? (
-                    <ThemedText
-                      type="small"
-                      style={[styles.deleted, { color: c.textSecondary }]}>
-                      [deleted comment]
-                    </ThemedText>
-                  ) : (
-                    <ThemedText style={styles.text}>
-                      {item.replyToUsername ? (
-                        <ThemedText type="smallBold" themeColor="tint">
-                          @{item.replyToUsername}{' '}
-                        </ThemedText>
-                      ) : null}
-                      {item.body}
-                    </ThemedText>
-                  )}
-                </View>
-              </View>
-            )}
-          />
-        )}
-
-        {!editing && !unavailable && (
-        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
-        <SafeAreaView edges={['bottom']} onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}>
-          {replyTo && (
-            <View style={[styles.replyingTo, { borderTopColor: c.border }]}>
-              <ThemedText type="small" style={{ color: c.textSecondary }}>
-                Replying to @{replyTo.username ?? nameOf(replyTo)}
-              </ThemedText>
-              <Pressable
-                hitSlop={8}
-                onPress={() => setReplyTo(null)}
-                accessibilityRole="button"
-                accessibilityLabel="Stop replying">
-                <IconSymbol name="xmark" size={16} tintColor={c.textSecondary} />
-              </Pressable>
-            </View>
-          )}
-          {/* Send sits as high as every other screen's lowest button
+                {/* Send sits as high as every other screen's lowest button
               (the SafeAreaView's inset + 32 here, the same as useBottomGap) until the
               keyboard opens, when it hugs the keyboard instead. */}
-          <View style={[styles.composer, !keyboard.isVisible && { paddingBottom: Spacing.five }]}>
-            <TextInput
-              style={[
-                styles.input,
-                { color: c.text, backgroundColor: c.backgroundElement },
-              ]}
-              placeholder="Add a reply…"
-              placeholderTextColor={c.textSecondary}
-              maxLength={REPLY_MAX}
-              multiline
-              value={draft}
-              onChangeText={setDraft}
-            />
-            <Pressable
-              onPress={send}
-              disabled={!draft.trim() || sending}
-              style={[
-                styles.sendBtn,
-                (!draft.trim() || sending) && styles.sendDisabled,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Send reply"
-              accessibilityState={{ disabled: !draft.trim() || sending }}>
-              <IconSymbol name="paperplane.fill" size={18} tintColor={AccentText} />
-            </Pressable>
-          </View>
-        </SafeAreaView>
-        </KeyboardStickyView>
-        )}
-      </View>
+                <View
+                  style={[
+                    styles.composer,
+                    !keyboard.isVisible && { paddingBottom: Spacing.five },
+                  ]}>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      { color: c.text, backgroundColor: c.backgroundElement },
+                    ]}
+                    placeholder="Add a reply"
+                    placeholderTextColor={c.textSecondary}
+                    maxLength={REPLY_MAX}
+                    multiline
+                    value={draft}
+                    onChangeText={setDraft}
+                  />
+                  <Pressable
+                    onPress={send}
+                    disabled={!draft.trim() || sending}
+                    style={[
+                      styles.sendBtn,
+                      (!draft.trim() || sending) && styles.sendDisabled,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Send reply"
+                    accessibilityState={{ disabled: !draft.trim() || sending }}>
+                    <IconSymbol name="paperplane.fill" size={18} tintColor={AccentText} />
+                  </Pressable>
+                </View>
+              </SafeAreaView>
+            </KeyboardStickyView>
+          )}
+        </View>
       </SwipeNav>
 
       {menu}
@@ -576,13 +654,17 @@ const PULL_ZONE_HEIGHT = 200;
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.three },
-  reviewCard: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.two,
-    marginBottom: Spacing.two,
+  header: { gap: Spacing.three },
+  titleSlot: { height: 84 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  titlePoster: {
+    width: 56,
+    height: 84,
+    borderRadius: 12,
+    backgroundColor: PlaceholderBg,
   },
-  top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  reviewCard: { borderRadius: 24, padding: 20, gap: 12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   topProfile: {
     flex: 1,
     flexDirection: 'row',
@@ -592,13 +674,13 @@ const styles = StyleSheet.create({
   who: { flex: 1 },
   editWrap: { gap: Spacing.two },
   editInput: {
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
+    fontFamily: Type.body,
+    borderRadius: 16,
+    padding: 12,
     fontSize: 16,
-    lineHeight: 21,
-    minHeight: 80,
-    maxHeight: 160,
+    lineHeight: 24,
+    minHeight: 96,
+    maxHeight: 180,
   },
   editActions: {
     flexDirection: 'row',
@@ -606,31 +688,34 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: Spacing.four,
   },
-  score: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    alignItems: 'center',
+  save: {
+    backgroundColor: Accent,
+    borderRadius: 20,
+    minHeight: 40,
+    paddingHorizontal: 20,
     justifyContent: 'center',
   },
-  text: { lineHeight: 21 },
-  reviewFooter: {
+  reviewFooter: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  likeBtn: {
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: Spacing.half,
+    gap: 6,
   },
-  likeBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.half },
   empty: { textAlign: 'center', marginTop: Spacing.four },
   reply: { flexDirection: 'row', gap: Spacing.two },
-  replyNested: { marginLeft: Spacing.five + Spacing.two },
-  replyBody: { flex: 1, gap: Spacing.half },
-  replyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  replyNested: { marginLeft: 40 },
+  replyBody: {
+    flex: 1,
+    gap: Spacing.half,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
+  replyHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  replyName: { flex: 1 },
   deleted: { fontStyle: 'italic' },
   replyingTo: {
     flexDirection: 'row',
@@ -648,17 +733,18 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    fontFamily: Type.body,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
     fontSize: 16,
-    maxHeight: 110,
+    maxHeight: 120,
   },
   sendBtn: {
     backgroundColor: Accent,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },

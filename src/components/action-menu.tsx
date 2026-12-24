@@ -1,7 +1,8 @@
 import { useCallback, useState, type ReactElement } from 'react';
-import { ActionSheetIOS, Modal, Platform, StyleSheet, View } from 'react-native';
+import { ActionSheetIOS, Platform, StyleSheet, View } from 'react-native';
 
 import { Pressable } from '@/components/pressable';
+import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -57,16 +58,8 @@ function ActionSheet({
 }) {
   const c = useTheme();
   return (
-    <Modal visible={actions != null} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable
-        dim={false}
-        style={styles.backdrop}
-        onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Close menu">
-        <Pressable
-          style={[styles.sheet, { backgroundColor: c.backgroundElement }]}
-          onPress={(e) => e.stopPropagation()}>
+    <Sheet visible={actions != null} onClose={onClose} closeLabel="Close menu">
+      <View>
           {actions?.map((a) => (
             <Pressable
               key={a.label}
@@ -78,7 +71,7 @@ function ActionSheet({
                 onClose();
                 a.run();
               }}>
-              <ThemedText themeColor={a.destructive ? 'danger' : undefined}>
+              <ThemedText type="label" themeColor={a.destructive ? 'danger' : undefined}>
                 {a.label}
               </ThemedText>
             </Pressable>
@@ -90,29 +83,18 @@ function ActionSheet({
               pressed && { backgroundColor: c.backgroundSelected },
             ]}
             onPress={onClose}>
-            <ThemedText style={{ color: c.textSecondary }}>Cancel</ThemedText>
+            <ThemedText type="label" themeColor="textSecondary">Cancel</ThemedText>
           </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  sheet: {
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    paddingVertical: Spacing.two,
-    paddingBottom: Spacing.five,
-  },
   row: {
     paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.four,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 16,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

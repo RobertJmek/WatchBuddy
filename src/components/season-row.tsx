@@ -87,7 +87,9 @@ export function SeasonRow({
             <ThemedText type="label" numberOfLines={1} style={styles.name}>
               {name}
             </ThemedText>
-            {done && !logged && <IconSymbol name="checkmark" size={18} tintColor={c.tint} />}
+            {done && !logged && (
+              <IconSymbol name="checkmark" size={18} tintColor={c.tint} />
+            )}
           </View>
           <ThemedText type="small" themeColor="textSecondary">
             {detail}

@@ -3,8 +3,9 @@ import { useEffect, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { Progress } from '@/components/progress';
 import { ThemedText } from '@/components/themed-text';
-import { Accent, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
@@ -57,13 +58,11 @@ export function ImportRunning({
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   return (
     <>
-      <ThemedText type="subtitle">{title}</ThemedText>
+      <ThemedText type="title">{title}</ThemedText>
       <ThemedText type="small" style={{ color: c.textSecondary }}>
         {progress && detail ? detail : 'Starting…'}
       </ThemedText>
-      <View style={[styles.barTrack, { backgroundColor: c.border }]}>
-        <View style={[styles.barFill, { width: `${pct}%` }]} />
-      </View>
+      <Progress share={pct / 100} />
       <Button title="Cancel" variant="outline" onPress={onCancel} />
     </>
   );
@@ -71,6 +70,4 @@ export function ImportRunning({
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: Spacing.three, marginTop: Spacing.six },
-  barTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  barFill: { height: 6, borderRadius: 3, backgroundColor: Accent },
 });

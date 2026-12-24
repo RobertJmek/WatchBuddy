@@ -196,8 +196,8 @@ export default function SeasonScreen() {
             <BarButton
               title={`＋ ${batchLabel}`}
               accessibilityLabel={batchLabel}
-              // One teal button at a time: the next episode's Log comes first.
-              secondary={partly || left.length === 0}
+              // One teal button at a time: the next episode's Log.
+              secondary
               onPress={logWholeSeason}
               busy={seasonBusy}
               disabled={aired.length === 0}

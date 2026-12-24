@@ -96,6 +96,8 @@ export const keys = {
   /** Complete passes through a series (the title screen's "Logged N times"). Bare = every series'. */
   seriesPasses: (titleId?: string) =>
     titleId ? (['seriesPasses', titleId] as const) : (['seriesPasses'] as const),
+  /** One catalog title by our own id, for a screen that only has that. */
+  titleById: (id: string) => ['titleById', id] as const,
   genres: () => ['genres'] as const,
   search: (term: string) => ['search', term] as const,
   userSearch: (term?: string) =>

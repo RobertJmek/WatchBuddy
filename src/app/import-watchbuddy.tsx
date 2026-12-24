@@ -4,11 +4,12 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
-import { Button } from '@/components/button';
 import { ImportBusy, ImportRunning, useImportRun } from '@/components/import-steps';
+import { BarButton, BottomBar } from '@/components/bottom-bar';
+import { Intro } from '@/components/intro';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess } from '@/lib/haptics';
 import { importErrorMessage } from '@/lib/import-core/run';
@@ -112,27 +113,31 @@ export default function ImportWatchBuddyScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'Import WatchBuddy' }} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
+      <Stack.Screen options={{ headerShown: true, title: '' }} />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
         {state.step === 'idle' && (
           <>
-            <ThemedText type="subtitle">Import a WatchBuddy export</ThemedText>
-            <ThemedText type="small" style={{ color: c.textSecondary }}>
-              Pick a WatchBuddy export file (the JSON from “Export your data”). This
-              may be someone else’s export — its watch history will be added to{' '}
-              <ThemedText type="smallBold">your account, as your own</ThemedText>.
-            </ThemedText>
-            <ThemedText type="small" style={{ color: c.textSecondary }}>
-              Only episode and movie watches are imported, with their original
-              dates. It never changes your library or ratings, and running it twice
-              never creates duplicates.
+            <Intro
+              title="WatchBuddy"
+              body={
+                <>
+                  Pick the JSON file from “Export your data”. It can be someone else’s: its watch
+                  history is added to{' '}
+                  <ThemedText style={styles.mine}>your account, as your own</ThemedText>.
+                </>
+              }
+            />
+            <ThemedText themeColor="textSecondary">
+              Only episode and movie watches are imported, with their original dates. Your library
+              and ratings don’t change, and importing twice never creates duplicates.
             </ThemedText>
             {state.error ? (
               <ThemedText type="small" themeColor="danger">
                 {state.error}
               </ThemedText>
             ) : null}
-            <Button title="Choose export file" onPress={pickJson} />
           </>
         )}
 
@@ -149,7 +154,7 @@ export default function ImportWatchBuddyScreen() {
 
         {state.step === 'confirm' && (
           <>
-            <ThemedText type="subtitle">Ready to import</ThemedText>
+            <ThemedText type="title">Ready to import</ThemedText>
             <ThemedText style={{ color: c.textSecondary }}>
               {`${state.plan.showCount} shows · ${state.plan.episodeWatches.length} episode watches · ${state.plan.movieCount} movies · ${state.plan.movieWatches.length} movie watches`}
             </ThemedText>
@@ -160,9 +165,8 @@ export default function ImportWatchBuddyScreen() {
             ) : null}
             <ThemedText type="small" style={{ color: c.textSecondary }}>
               These watches will be saved under your account as your own. This can
-              take a few minutes — keep the app open.
+              take a few minutes. Keep the app open.
             </ThemedText>
-            <Button title="Yes, import as mine" onPress={startImport} />
           </>
         )}
 
@@ -177,7 +181,7 @@ export default function ImportWatchBuddyScreen() {
 
         {state.step === 'done' && (
           <>
-            <ThemedText type="subtitle">Import complete 🎉</ThemedText>
+            <ThemedText type="title">Import complete</ThemedText>
             <ThemedText style={{ color: c.textSecondary }}>
               {`Episodes: ${state.summary.episodeWatchesInserted} watches added\n` +
                 `Movies: ${state.summary.movieWatchesInserted} watches added`}
@@ -202,11 +206,22 @@ export default function ImportWatchBuddyScreen() {
           </>
         )}
       </ScrollView>
+      {(state.step === 'idle' || state.step === 'confirm') && (
+        <BottomBar>
+          {state.step === 'idle' ? (
+            <BarButton title="Choose export file" onPress={pickJson} />
+          ) : (
+            <BarButton title="Yes, import as mine" onPress={startImport} />
+          )}
+        </BottomBar>
+      )}
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: Spacing.three, gap: Spacing.three },
+  scroll: { flex: 1 },
+  mine: { fontFamily: Type.semibold, fontSize: 17, lineHeight: 26 },
+  content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.four },
 });

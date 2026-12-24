@@ -40,31 +40,28 @@ export function ProfileFields({
   const field = [styles.field, { backgroundColor: c.backgroundElement }];
   return (
     <>
-      <Step label="Photo">
-        <Pressable
-          style={styles.photoRow}
-          onPress={onPickAvatar}
-          disabled={saving}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={avatarUri ? 'Change photo' : 'Choose a photo'}
-          accessibilityState={{ disabled: saving }}>
-          {avatarUri ? (
-            <Avatar uri={avatarUri} name={displayName} size={72} />
-          ) : (
-            <View style={[styles.photoEmpty, { borderColor: c.textSecondary }]}>
-              <IconSymbol name="camera" size={24} tintColor={c.textSecondary} />
-            </View>
-          )}
-          {/* A filled chip, like the app's other quiet buttons: bare teal text
-              did not read as something to press. */}
-          <View style={[photoChip, { backgroundColor: c.backgroundElement }]}>
-            <ThemedText type="smallBold" themeColor="tint">
-              {avatarUri ? 'Change photo' : 'Choose a photo'}
-            </ThemedText>
+      <Pressable
+        style={styles.photo}
+        onPress={onPickAvatar}
+        disabled={saving}
+        accessibilityRole="button"
+        accessibilityLabel={avatarUri ? 'Change photo' : 'Choose a photo'}
+        accessibilityState={{ disabled: saving }}>
+        {avatarUri ? (
+          <Avatar uri={avatarUri} name={displayName} size={104} />
+        ) : (
+          <View style={[styles.photoEmpty, { borderColor: c.textSecondary }]}>
+            <IconSymbol name="camera" size={28} tintColor={c.textSecondary} />
           </View>
-        </Pressable>
-      </Step>
+        )}
+        {/* A filled chip, like the app's other quiet buttons: bare teal text
+            did not read as something to press. */}
+        <View style={[styles.photoChip, { backgroundColor: c.backgroundElement }]}>
+          <ThemedText type="smallBold">
+            {avatarUri ? 'Change photo' : 'Choose a photo'}
+          </ThemedText>
+        </View>
+      </Pressable>
 
       <Step label="Username" note="3 to 20 letters, numbers or _">
         <View style={field}>
@@ -130,19 +127,13 @@ export function ProfileFields({
 /** The bio box's minimum height; screens clear it when scrolling to the caret. */
 export const BIO_MIN_HEIGHT = 88;
 
-/** The "Change photo" chip beside the avatar; Onboarding draws the same row. */
-export const photoChip = {
-  paddingHorizontal: Spacing.three,
-  paddingVertical: 10,
-  borderRadius: 12,
-} as const;
-
 const styles = StyleSheet.create({
-  photoRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, alignSelf: 'flex-start' },
+  photo: { alignSelf: 'center', alignItems: 'center', gap: 12 },
+  photoChip: { height: 36, borderRadius: 18, paddingHorizontal: Spacing.three, justifyContent: 'center' },
   photoEmpty: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 104,
+    height: 104,
+    borderRadius: 52,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     alignItems: 'center',
@@ -153,8 +144,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.three,
+    borderRadius: 24,
+    paddingHorizontal: 20,
   },
   prefix: { fontFamily: Type.body, fontSize: 16 },
   input: { flex: 1, fontFamily: Type.body, fontSize: 16, paddingVertical: 14 },

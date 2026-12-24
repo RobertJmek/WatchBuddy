@@ -11,14 +11,15 @@ import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { Pressable } from '@/components/pressable';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
+import { Totals } from '@/components/totals';
 import { ThemedView } from '@/components/themed-view';
 import { UpNext, yourWeekOptions } from '@/components/up-next';
-import { PlaceholderBg, Spacing, Type } from '@/constants/theme';
+import { PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { plural, watchTime } from '@/lib/format';
 import { openTitle } from '@/lib/navigation';
 import { imageUrl } from '@/lib/tmdb';
 import {
-  formatWeekTime,
   weekRange,
   type FriendWeek,
 } from '@/lib/your-week';
@@ -78,10 +79,8 @@ export default function YourWeekScreen() {
         </View>
 
         {week.isPending && (
-          <View style={[styles.side, styles.cards]}>
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} style={styles.cardSkeleton} />
-            ))}
+          <View style={styles.side}>
+            <Skeleton style={styles.totalsSkeleton} />
           </View>
         )}
         {week.isError && (
@@ -99,11 +98,15 @@ export default function YourWeekScreen() {
               </ThemedText>
             </ThemedView>
           ) : (
-            <View style={[styles.side, styles.cards]}>
-              <StatCard label={episodes === 1 ? 'Episode' : 'Episodes'} value={String(episodes)} />
-              <StatCard label={data.movies === 1 ? 'Movie' : 'Movies'} value={String(data.movies)} />
-              <StatCard label="Watched" value={formatWeekTime(data.minutes)} />
-            </View>
+            <ThemedView type="backgroundElement" style={[styles.sideMargin, styles.totals]}>
+              <Totals
+                items={[
+                  plural(episodes, 'episode'),
+                  plural(data.movies, 'movie'),
+                  `${watchTime(data.minutes)} watched`,
+                ]}
+              />
+            </ThemedView>
           ))}
 
         <UpNext side={SIDE} />
@@ -151,24 +154,6 @@ export default function YourWeekScreen() {
   );
 }
 
-function StatCard({ label, value }: { label: string; value: string }) {
-  const c = useTheme();
-  return (
-    <ThemedView
-      type="backgroundElement"
-      style={styles.card}
-      accessible
-      accessibilityLabel={`${value} ${label}`}>
-      <ThemedText style={styles.cardValue} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </ThemedText>
-      <ThemedText type="meta" style={{ color: c.textSecondary }}>
-        {label}
-      </ThemedText>
-    </ThemedView>
-  );
-}
-
 function FriendRow({ friend: f, onPress }: { friend: FriendWeek; onPress: () => void }) {
   const c = useTheme();
   const name = f.display_name?.trim() || (f.username ? `@${f.username}` : 'Someone');
@@ -208,18 +193,9 @@ const styles = StyleSheet.create({
   side: { paddingHorizontal: SIDE },
   sideMargin: { marginHorizontal: SIDE },
   section: { gap: Spacing.three },
-  cards: { flexDirection: 'row', gap: Spacing.two },
-  card: {
-    flex: 1,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.three,
-    gap: Spacing.one,
-    alignItems: 'center',
-  },
-  cardSkeleton: { flex: 1, height: 88, borderRadius: Spacing.three },
-  cardValue: { fontFamily: Type.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
-  emptyCard: { borderRadius: Spacing.three, padding: Spacing.three, gap: Spacing.one },
+  totals: { borderRadius: 24, padding: 20 },
+  totalsSkeleton: { height: 92, borderRadius: 24 },
+  emptyCard: { borderRadius: 24, padding: 20, gap: Spacing.one },
   friend: {
     flexDirection: 'row',
     alignItems: 'center',

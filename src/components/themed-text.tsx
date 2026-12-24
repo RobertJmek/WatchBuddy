@@ -68,10 +68,8 @@ const styles = StyleSheet.create({
   // The "2024 · 166 MIN · SCI-FI" metadata line.
   meta: {
     fontFamily: Type.semibold,
-    fontSize: 12,
-    lineHeight: 16,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    fontSize: 14,
+    lineHeight: 20,
   },
   // --- display: Archivo ExtraBold, set tight ---
   title: {

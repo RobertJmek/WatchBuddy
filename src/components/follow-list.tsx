@@ -9,7 +9,7 @@ import { RowSkeletonList } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { UserRow } from '@/components/user-row';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
 import { getFollowers, getFollowing, type UserResult } from '@/lib/social';
@@ -112,8 +112,9 @@ const styles = StyleSheet.create({
   searchBar: { paddingHorizontal: Spacing.three, paddingTop: Spacing.three },
   inputRow: { justifyContent: 'center' },
   input: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.five + Spacing.two,
     paddingVertical: Spacing.three,
     fontSize: 16,

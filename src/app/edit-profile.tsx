@@ -3,19 +3,16 @@ import { File, Paths } from 'expo-file-system';
 import { Stack, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { BarButton, BottomBar } from '@/components/bottom-bar';
-import { IconSymbol } from '@/components/icon-symbol';
+import { Group, GroupRow } from '@/components/group';
 import { Intro } from '@/components/intro';
-import { Pressable } from '@/components/pressable';
 import { BIO_MIN_HEIGHT, ProfileFields } from '@/components/profile-fields';
 import { RowSkeletonList } from '@/components/skeleton';
-import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
 import { buildExport } from '@/lib/export';
@@ -30,7 +27,6 @@ import {
 } from '@/lib/profile';
 
 export default function EditProfileScreen() {
-  const c = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { deleteAccount } = useAuth();
@@ -203,53 +199,34 @@ export default function EditProfileScreen() {
               error={error}
             />
 
-            {/* The data rows as on main: Robert kept these as they were. */}
-            <View>
-              <Pressable
-                style={[styles.link, { borderBottomColor: c.border }]}
+            <Group>
+              <GroupRow
+                label="Import your data"
                 disabled={busy}
                 onPress={() => router.push('/import-data')}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}>
-                <ThemedText type="label">Import your data</ThemedText>
-                <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-              </Pressable>
-              <Pressable
-                style={[styles.link, { borderBottomColor: c.border }]}
+              />
+              <GroupRow
+                label="Export your data"
+                disabled={busy}
+                busy={exporting}
+                onPress={exportMyData}
+              />
+              <GroupRow
+                label="Blocked accounts"
                 disabled={busy}
                 onPress={() => router.push('/blocked')}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}>
-                <ThemedText type="label">Blocked accounts</ThemedText>
-                <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-              </Pressable>
-              <Pressable
-                style={[styles.link, { borderBottomColor: c.border }]}
-                disabled={busy}
-                onPress={exportMyData}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy, busy: exporting }}>
-                <ThemedText type="label">Export your data</ThemedText>
-                {exporting ? (
-                  <ActivityIndicator size="small" />
-                ) : (
-                  <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-                )}
-              </Pressable>
-            </View>
+              />
+            </Group>
 
-            <Pressable
-              onPress={confirmDeleteAccount}
-              disabled={saving}
-              hitSlop={8}
-              style={styles.deleteRow}
-              accessibilityRole="button"
-              accessibilityLabel="Delete account"
-              accessibilityState={{ disabled: saving }}>
-              <ThemedText type="small" themeColor="danger">
-                Delete account…
-              </ThemedText>
-            </Pressable>
+            <Group>
+              <GroupRow
+                label="Delete account…"
+                danger
+                disabled={saving}
+                onPress={confirmDeleteAccount}
+                accessibilityLabel="Delete account"
+              />
+            </Group>
           </KeyboardAwareScrollView>
 
           {/* Pinned Save (ADR 0030): a Save in the scroll or the header is the
@@ -274,12 +251,4 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.five,
     gap: Spacing.five,
   },
-  link: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  deleteRow: { alignSelf: 'center' },
 });

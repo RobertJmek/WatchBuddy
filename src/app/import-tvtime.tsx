@@ -14,6 +14,8 @@ import {
 import { Button } from '@/components/button';
 import { ImportBusy, ImportRunning, useImportRun } from '@/components/import-steps';
 import { Pressable } from '@/components/pressable';
+import { BarButton, BottomBar } from '@/components/bottom-bar';
+import { Intro } from '@/components/intro';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { PlaceholderBg, Spacing } from '@/constants/theme';
@@ -120,7 +122,7 @@ function MatchCard({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   return (
-    <View style={[styles.matchCard, { borderColor: c.border }]}>
+    <View style={[styles.matchCard, { backgroundColor: c.backgroundElement }]}>
       <ThemedText type="subtitle">
         {item.displayName}
         {item.year ? ` (${item.year})` : ''}
@@ -160,7 +162,12 @@ function MatchCard({
           </Pressable>
         ))
       )}
-      <Button title="Skip this title" variant="outline" onPress={onSkip} />
+      <Button
+        title="Skip this title"
+        variant="outline"
+        style={{ backgroundColor: c.backgroundSelected }}
+        onPress={onSkip}
+      />
     </View>
   );
 }
@@ -258,23 +265,24 @@ export default function ImportTvTimeScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'Import TV Time' }} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
+      <Stack.Screen options={{ headerShown: true, title: '' }} />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
         {state.step === 'idle' && (
           <>
-            <ThemedText type="subtitle">Bring your TV Time history</ThemedText>
-            <ThemedText type="small" style={{ color: c.textSecondary }}>
-              Your shows, episodes, rewatches, movies and favorites are imported
-              with their original watch dates. Running the import twice never
-              creates duplicates, and it never changes anything already in your
-              library.
+            <Intro
+              title="TV Time"
+              body="Your shows, episodes, rewatches, movies and favorites, with their original watch dates."
+            />
+            <ThemedText themeColor="textSecondary">
+              Importing twice never creates duplicates, and nothing already in your library changes.
             </ThemedText>
             {state.error ? (
               <ThemedText type="small" themeColor="danger">
                 {state.error}
               </ThemedText>
             ) : null}
-            <Button title="Choose ZIP" onPress={pickZip} />
           </>
         )}
 
@@ -304,7 +312,7 @@ export default function ImportTvTimeScreen() {
 
         {state.step === 'confirm' && (
           <>
-            <ThemedText type="subtitle">Ready to import</ThemedText>
+            <ThemedText type="title">Ready to import</ThemedText>
             <ThemedText style={{ color: c.textSecondary }}>
               {`${state.resolution.shows.size} shows · ${state.plan.episodeWatches.length} episode watches · ${state.plan.rewatches.length} rewatch records · ${state.plan.movies.length} movie records`}
             </ThemedText>
@@ -316,7 +324,6 @@ export default function ImportTvTimeScreen() {
             <ThemedText type="small" style={{ color: c.textSecondary }}>
               This can take a few minutes. Keep the app open.
             </ThemedText>
-            <Button title="Start import" onPress={startImport} />
           </>
         )}
 
@@ -332,7 +339,7 @@ export default function ImportTvTimeScreen() {
 
         {state.step === 'done' && (
           <>
-            <ThemedText type="subtitle">Import complete 🎉</ThemedText>
+            <ThemedText type="title">Import complete</ThemedText>
             <ThemedText style={{ color: c.textSecondary }}>
               {`Shows: ${state.summary.showsImported} imported\n` +
                 `Episodes: ${state.summary.firstWatchesInserted} watches + ${state.summary.rewatchesInserted} rewatches\n` +
@@ -359,17 +366,26 @@ export default function ImportTvTimeScreen() {
           </>
         )}
       </ScrollView>
+      {(state.step === 'idle' || state.step === 'confirm') && (
+        <BottomBar>
+          {state.step === 'idle' ? (
+            <BarButton title="Choose ZIP" onPress={pickZip} />
+          ) : (
+            <BarButton title="Start import" onPress={startImport} />
+          )}
+        </BottomBar>
+      )}
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: Spacing.three, gap: Spacing.three },
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.four },
   matchCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: Spacing.three,
+    borderRadius: 24,
+    padding: 20,
     gap: Spacing.two,
   },
   resultRow: {
@@ -382,7 +398,7 @@ const styles = StyleSheet.create({
   resultPoster: {
     width: 40,
     height: 60,
-    borderRadius: 8,
+    borderRadius: 10,
     backgroundColor: PlaceholderBg,
   },
   resultText: { flex: 1, gap: 2 },

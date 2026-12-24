@@ -71,7 +71,7 @@ it('keeps every other row', async () => {
     ['Notifications', '/notification-settings'],
     ['Edit Profile', '/edit-profile'],
     ['About WatchBuddy', '/about'],
-    ['1 followers', { pathname: '/user/[id]/followers', params: { id: 'me' } }],
+    ['1 follower', { pathname: '/user/[id]/followers', params: { id: 'me' } }],
     ['Following 2 people', { pathname: '/user/[id]/following', params: { id: 'me' } }],
   ];
   for (const [label, route] of to) {

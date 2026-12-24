@@ -210,7 +210,7 @@ export default function SignInScreen() {
               // shouted over Google. HIG allows a custom button with the Apple
               // logo, the "Continue with Apple" title and matching size.
               <Pressable
-                style={[styles.secondaryBtn, { borderColor: c.border }]}
+                style={[styles.secondaryBtn, { backgroundColor: c.backgroundElement }]}
                 onPress={handleApple}
                 disabled={busy}
                 accessibilityRole="button"
@@ -221,7 +221,7 @@ export default function SignInScreen() {
               </Pressable>
             )}
             <Pressable
-              style={[styles.secondaryBtn, { borderColor: c.border }]}
+              style={[styles.secondaryBtn, { backgroundColor: c.backgroundElement }]}
               onPress={handleGoogle}
               disabled={busy}
               accessibilityRole="button"
@@ -366,14 +366,13 @@ const styles = StyleSheet.create({
   field: { gap: Spacing.two },
   input: {
     fontFamily: Type.body,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.three,
+    borderRadius: 28,
+    paddingHorizontal: 20,
     paddingVertical: Spacing.three,
     fontSize: 17,
   },
   secondaryBtn: {
-    borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: 999,
     paddingVertical: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
@@ -387,7 +386,7 @@ const styles = StyleSheet.create({
   cell: {
     flex: 1,
     height: 60,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',

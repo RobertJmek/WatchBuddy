@@ -23,7 +23,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
 import { UserRow } from '@/components/user-row';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
@@ -411,8 +411,9 @@ const styles = StyleSheet.create({
   heading: { marginTop: Spacing.three, marginBottom: Spacing.two },
   inputRow: { justifyContent: 'center' },
   input: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.three,
     paddingVertical: Spacing.three,
     fontSize: 16,

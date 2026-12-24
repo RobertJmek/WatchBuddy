@@ -25,18 +25,19 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconSymbol, type IconName } from '@/components/icon-symbol';
-import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { RatingBar } from '@/components/rating-bar';
 import { StatusControl } from '@/components/title-actions';
 import { SearchRow } from '@/components/search-row';
 import { Step } from '@/components/step';
 import { SwipeNav } from '@/components/swipe-nav';
+import { BarButton } from '@/components/bottom-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TitleHold } from '@/components/title-menu';
 import { UserRow } from '@/components/user-row';
 import { Accent, AccentText, Danger, Glow, Hero, PlaceholderBg, Spacing, Type } from '@/constants/theme';
+import { plural } from '@/lib/format';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticSuccess, hapticTick } from '@/lib/haptics';
@@ -304,30 +305,25 @@ export default function TutorialScreen() {
           </View>
           <View style={styles.buttons}>
             {index > 0 && (
-              <PressScale
-                style={[styles.button, styles.secondaryBtn, { borderColor: c.text }]}
+              <BarButton
+                title="Back"
+                secondary
+                style={styles.back}
                 onPress={() => {
                   hapticTick();
                   go(-1);
                 }}
-                accessibilityRole="button"
-                accessibilityLabel="Back">
-                <ThemedText style={styles.buttonText}>Back</ThemedText>
-              </PressScale>
+              />
             )}
-            <PressScale
-              style={[styles.button, styles.primaryBtn]}
+            <BarButton
+              title={last ? 'Get started' : 'Next'}
+              style={styles.next}
               onPress={() => {
                 if (!last) return next();
                 hapticSuccess();
                 done();
               }}
-              accessibilityRole="button"
-              accessibilityLabel={last ? 'Get started' : 'Next'}>
-              <ThemedText style={[styles.buttonText, { color: AccentText }]}>
-                {last ? 'Get started' : 'Next'}
-              </ThemedText>
-            </PressScale>
+            />
           </View>
         </View>
       </SwipeNav>
@@ -578,14 +574,14 @@ function TitleControl({ title, control }: { title: SearchResult; control: 'ratin
   const length =
     row?.media_type === 'tv'
       ? row.number_of_seasons != null
-        ? `${row.number_of_seasons} Season${row.number_of_seasons === 1 ? '' : 's'}`
+        ? plural(row.number_of_seasons, 'season')
         : null
       : row?.runtime
-        ? `${row.runtime} Min`
+        ? `${row.runtime} min`
         : null;
 
   return (
-    <View style={[styles.page, { borderColor: c.border, backgroundColor: c.background }]}>
+    <View style={[styles.page, { backgroundColor: c.backgroundElement }]}>
       <View style={styles.pageHero}>
         <Image
           style={StyleSheet.absoluteFill}
@@ -594,11 +590,10 @@ function TitleControl({ title, control }: { title: SearchResult; control: 'ratin
           transition={200}
         />
         <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.5)', c.background]}
-          locations={[0, 0.55, 1]}
+          colors={['rgba(0,0,0,0.1)', 'rgba(0,0,0,0.62)', 'rgba(0,0,0,0.72)', c.backgroundElement]}
+          locations={[0, 0.45, 0.88, 1]}
           style={StyleSheet.absoluteFill}
         />
-        <View style={styles.pageLetterbox} />
         <View style={styles.pageHeader}>
           <Image
             style={styles.pagePoster}
@@ -607,11 +602,11 @@ function TitleControl({ title, control }: { title: SearchResult; control: 'ratin
             transition={150}
           />
           <View style={styles.pageHeaderText}>
-            <Text style={styles.pageEyebrow}>{title.media_type === 'tv' ? 'TV Series' : 'Film'}</Text>
+            <Text style={styles.pageEyebrow}>{title.media_type === 'tv' ? 'TV series' : 'Movie'}</Text>
             <Text style={styles.pageTitle} numberOfLines={2}>
               {title.title}
             </Text>
-            <Text style={styles.pageMeta}>{[year, length].filter(Boolean).join('  ·  ')}</Text>
+            <Text style={styles.pageMeta}>{[year, length].filter(Boolean).join(' · ')}</Text>
           </View>
         </View>
       </View>
@@ -803,7 +798,7 @@ function TabDemo() {
 
   return (
     <View
-      style={[styles.demoBox, { borderColor: c.border, backgroundColor: c.backgroundElement }]}
+      style={[styles.demoBox, { backgroundColor: c.backgroundElement }]}
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <ScrollView
         ref={setScroller}
@@ -889,8 +884,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderRadius: Spacing.three,
-    paddingHorizontal: Spacing.three,
+    borderRadius: 26,
+    paddingHorizontal: 20,
   },
   fieldInput: { flex: 1, fontFamily: Type.body, fontSize: 16, paddingVertical: 14 },
   spinner: { alignSelf: 'flex-start', marginVertical: Spacing.two },
@@ -899,11 +894,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: Spacing.two,
-    borderRadius: 12,
+    padding: 10,
+    borderRadius: 20,
   },
   pressed: { opacity: 0.6 },
-  pickPoster: { width: 36, height: 54, borderRadius: 8, backgroundColor: PlaceholderBg },
+  pickPoster: { width: 36, height: 54, borderRadius: 10, backgroundColor: PlaceholderBg },
   pickText: { flex: 1, gap: 2 },
   radio: {
     width: 22,
@@ -917,13 +912,13 @@ const styles = StyleSheet.create({
   empty: {
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderRadius: Spacing.three,
+    borderRadius: 24,
     paddingVertical: Spacing.four,
     paddingHorizontal: Spacing.three,
     alignItems: 'center',
     gap: Spacing.two,
   },
-  peek: { borderRadius: Spacing.three, overflow: 'hidden' },
+  peek: { borderRadius: 24, overflow: 'hidden' },
   peekUnder: {
     ...StyleSheet.absoluteFill,
     flexDirection: 'row',
@@ -933,57 +928,34 @@ const styles = StyleSheet.create({
   },
   peekLog: { backgroundColor: Accent, justifyContent: 'flex-start' },
   peekUndo: { backgroundColor: Danger, justifyContent: 'flex-end' },
-  peekText: { color: AccentText, fontWeight: '700' },
+  peekText: { color: AccentText, fontFamily: Type.bold },
   success: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.one,
     paddingVertical: Spacing.one,
   },
-  page: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 20, overflow: 'hidden' },
-  pageHero: { height: 176, justifyContent: 'flex-end', backgroundColor: Hero.letterbox },
-  pageLetterbox: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 14,
-    backgroundColor: Hero.letterbox,
-  },
+  page: { borderRadius: 28, overflow: 'hidden' },
+  pageHero: { height: 196, justifyContent: 'flex-end', backgroundColor: Hero.letterbox },
   pageHeader: {
     flexDirection: 'row',
     gap: 12,
     paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.two,
+    paddingBottom: Spacing.four,
     alignItems: 'flex-end',
   },
   pagePoster: {
-    width: 64,
-    height: 96,
-    borderRadius: 8,
+    width: 72,
+    height: 108,
+    borderRadius: 12,
     backgroundColor: Hero.scrim,
     borderWidth: 1,
     borderColor: Hero.hairline,
   },
   pageHeaderText: { flex: 1, gap: 2, paddingBottom: 2 },
-  pageEyebrow: {
-    fontFamily: Type.semibold,
-    fontSize: 10,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    color: Glow,
-  },
+  pageEyebrow: { fontFamily: Type.semibold, fontSize: 13, lineHeight: 18, color: Glow },
   pageTitle: { fontFamily: Type.display, color: Hero.text, fontSize: 22, lineHeight: 28 },
-  pageMeta: {
-    fontFamily: Type.semibold,
-    fontSize: 11,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-    color: Hero.textMuted,
-    textShadowColor: Hero.shadow,
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
+  pageMeta: { fontFamily: Type.medium, fontSize: 14, lineHeight: 20, color: 'rgba(244,245,247,0.85)' },
   pageBody: { padding: Spacing.three, paddingTop: Spacing.two },
   ghostBand: { position: 'absolute', top: 78, height: 38, left: Spacing.three, right: Spacing.three },
   ghostFinger: {
@@ -998,12 +970,11 @@ const styles = StyleSheet.create({
   },
   center: { textAlign: 'center' },
   hold: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  holdPoster: { width: 120, height: 180, borderRadius: 8, backgroundColor: PlaceholderBg },
+  holdPoster: { width: 120, height: 180, borderRadius: 14, backgroundColor: PlaceholderBg },
   holdGhost: { top: 76, left: 46 },
   holdText: { flex: 1, gap: Spacing.one },
   demoBox: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.three,
+    borderRadius: 28,
     overflow: 'hidden',
   },
   demoPage: {
@@ -1021,12 +992,6 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.two },
   dot: { height: 8, borderRadius: 4 },
   buttons: { flexDirection: 'row', gap: Spacing.three },
-  button: {
-    borderRadius: 999,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-  },
-  secondaryBtn: { flex: 1, borderWidth: 1.5 },
-  primaryBtn: { flex: 2, backgroundColor: Accent },
-  buttonText: { fontWeight: '700', fontSize: 16 },
+  back: { flex: 1 },
+  next: { flex: 2 },
 });

@@ -52,7 +52,13 @@ export function TitleHero({
       <LinearGradient
         // Dark behind the text, then the still dissolves into the page in the
         // strip below it, so light text never sits on the fade to white.
-        colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.62)', 'rgba(0,0,0,0.72)', c.background]}
+        colors={[
+          'rgba(0,0,0,0.35)',
+          'rgba(0,0,0,0.1)',
+          'rgba(0,0,0,0.62)',
+          'rgba(0,0,0,0.72)',
+          c.background,
+        ]}
         locations={[0, 0.3, 0.62, 1 - FADE / height, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -96,7 +102,9 @@ function Score({ name, value, count }: { name: string; value: number; count?: nu
           : `${name} ${value.toFixed(1)}`
       }>
       <Text style={styles.scoreName}>{name}</Text>
-      <Text style={[styles.scoreValue, count != null && styles.oursText]}>{value.toFixed(1)}</Text>
+      <Text style={[styles.scoreValue, count != null && styles.oursText]}>
+        {value.toFixed(1)}
+      </Text>
     </View>
   );
 }
@@ -128,7 +136,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.8,
   },
   longTitle: { fontSize: 24, lineHeight: 28, letterSpacing: -0.4 },
-  facts: { fontFamily: Type.medium, fontSize: 14, lineHeight: 20, color: 'rgba(244,245,247,0.85)' },
+  facts: {
+    fontFamily: Type.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(244,245,247,0.85)',
+  },
   scores: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   score: {
     flexDirection: 'row',

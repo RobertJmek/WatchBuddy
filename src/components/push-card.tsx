@@ -1,4 +1,4 @@
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
@@ -13,7 +13,7 @@ import { enablePush, usePushPermission } from '@/lib/push';
  * system hasn't been asked; "Not now" hides it for good on this install, like a
  * `Tip`. The system prompt comes only after "Turn on".
  */
-export function PushCard({ style }: { style?: ViewStyle }) {
+export function PushCard() {
   const c = useTheme();
   const [permission, setPermission] = usePushPermission();
   const open = useTipVisible('push-card');
@@ -25,11 +25,11 @@ export function PushCard({ style }: { style?: ViewStyle }) {
   }
 
   return (
-    <View style={[styles.card, { backgroundColor: c.backgroundElement }, style]}>
+    <View style={[styles.card, { backgroundColor: c.backgroundElement }]}>
       <View style={styles.text}>
         <ThemedText type="label">Get notified</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          When someone replies, likes your review or follows you.
+          When someone replies, likes your review or follows you, and a short recap on Sundays.
         </ThemedText>
       </View>
       <View style={styles.actions}>
@@ -63,7 +63,7 @@ export function usePushCardOpen() {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 12, padding: Spacing.three, gap: Spacing.three },
+  card: { borderRadius: 24, padding: 20, gap: Spacing.three },
   text: { gap: Spacing.half },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.four },
 });
