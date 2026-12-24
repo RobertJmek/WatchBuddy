@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useFocusEffect, useIsFocused, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -39,7 +39,7 @@ const RECENT = 20;
 
 export default function ProfileScreen() {
   const { session, signOut } = useAuth();
-  const { pref, cycle } = useThemePreference();
+  const { pref, scheme, cycle } = useThemePreference();
   const c = useTheme();
   const barSpace = useTabBarSpace();
   const router = useRouter();
@@ -68,6 +68,14 @@ export default function ProfileScreen() {
 
   const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
   const insets = useSafeAreaInsets();
+  // Android: the root stack sets the status icons, and it owns this tab's page.
+  const navigation = useNavigation();
+  const focused = useIsFocused();
+  const light = (over && focused) || scheme === 'dark';
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    navigation.getParent()?.setOptions({ statusBarStyle: light ? 'light' : 'dark' });
+  }, [navigation, light]);
 
   useFocusEffect(
     useCallback(() => {
