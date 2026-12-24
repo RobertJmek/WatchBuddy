@@ -109,7 +109,14 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   follow have been watching. Tapping it opens **Your week**: your numbers, a card per show
   with its next episode and a Log button, what each friend watched, and this week's posters.
   A fourth switch in **Profile → Notifications** turns it off.
+- **Year recap** — in January, one push opens your year as a story: hours watched, every movie,
+  the show you watched most, your highest rated, genres, months, what was popular on WatchBuddy
+  and what kind of viewer you are. Any card can be shared as a picture. It has its own switch,
+  and all January it is on **Profile** too.
 - **Asymmetric follow** — follow anyone instantly; see follower / following counts and lists.
+- **Suggested people** — who follows you, who the people you follow follow, and who watched the
+  same titles, each with the reason. In **Search → People** and on the Feed; × removes a
+  suggestion.
 - **Public profiles** (`/user/[id]`) — avatar, bio, follower counts, a compact stats summary,
   a **taste summary** (top genres + favorite directors), and **Watching now / Favorites /
   Recently completed** shelves alongside recent activity, plus everything they've **rated**
@@ -173,8 +180,8 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
 **Data model (Postgres):** a shared catalog cache (`titles`, `seasons`, `episodes`, `genres`,
 `people`, `credits`, `networks`) plus per-user, RLS-isolated data (`profiles`, `follows`,
 `library_items`, `episode_watches`, `movie_watches`, `ratings`, `review_likes`, `review_replies`,
-`notifications`, `push_tokens`, `blocks`, `reports`) and server-only `rate_limits` and
-`weekly_reminders` tables. Watch data is
+`notifications`, `push_tokens`, `blocks`, `reports`) and server-only `rate_limits`,
+`weekly_reminders` and `year_recaps` tables. Watch data is
 readable by any signed-in user (public-diary model) except across a block; writes stay
 owner-only.
 
@@ -220,7 +227,9 @@ supabase/
                            0023 watched titles have a status, 0024 index drift,
                            0025 advisor fixes, 0026 avatar hardening,
                            0027 write budgets, 0028 avatar size limit,
-                           0029 push notifications, 0030 weekly reminder)
+                           0029 push notifications, 0030 weekly reminder,
+                           0031 year recap,
+                           0032 suggested people)
   functions/               Edge Functions (tmdb-proxy, delete-account)
 ```
 

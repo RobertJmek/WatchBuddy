@@ -71,7 +71,7 @@ prototype and asked that no existing gesture, animation or haptic change.
 
 - The poster zooming into the title page (`Link.AppleZoom`): iOS 18+ only, and it
   replaces the slide-up and pull-to-close this redesign had to preserve.
-- "People you may know" in the Feed: it has no data behind it and needs a new RPC.
+- "People you may know" in the Feed: it had no data behind it. Built later, ADR 0043.
 
 ## Consequences
 

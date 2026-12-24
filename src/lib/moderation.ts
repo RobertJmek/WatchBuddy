@@ -168,6 +168,7 @@ export function invalidateBlockScoped(queryClient: QueryClient) {
     keys.library(),
     keys.diary(),
     keys.userSearch(),
+    keys.suggestedPeople(),
   ]) {
     queryClient.invalidateQueries({ queryKey });
   }

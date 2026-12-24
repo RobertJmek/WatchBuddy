@@ -10,6 +10,7 @@ import { Button } from '@/components/button';
 import { DismissedNotice } from '@/components/dismissed-notice';
 import { EmptyState } from '@/components/empty-state';
 import { FeedRow } from '@/components/feed-row';
+import { SuggestedPeople, SuggestedShelf } from '@/components/suggested-people';
 import { SwipeToDismissRow } from '@/components/swipe-to-dismiss-row';
 import { Spacing } from '@/constants/theme';
 import { usePendingUndos } from '@/hooks/use-pending-undos';
@@ -87,11 +88,16 @@ export function ActivityList({
             </SwipeToDismissRow>
           )
         }
+        // To the screen's edges, so the suggested people scroll through them.
+        style={styles.bleed}
         contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
         showsVerticalScrollIndicator={false}
         onEndReachedThreshold={0.5}
         onEndReached={onEndReached}
         refreshControl={refreshControl}
+        ListHeaderComponent={
+          isLoading || (followsNobody && shown.length === 0) ? null : <SuggestedShelf />
+        }
         ListEmptyComponent={
           isLoading ? null : followsNobody ? (
             <View style={styles.emptyWrap}>
@@ -105,6 +111,7 @@ export function ActivityList({
                 variant="outline"
                 onPress={() => router.push('/explore')}
               />
+              <SuggestedPeople />
             </View>
           ) : (
             <EmptyState
@@ -125,6 +132,7 @@ const styles = StyleSheet.create({
   // and a gesture handler (a row's swipe, a poster's hold) that can't find its
   // view within 2.5 s of mounting never attaches (#148).
   hidden: { ...StyleSheet.absoluteFill, opacity: 0, pointerEvents: 'none' },
-  list: { gap: Spacing.two, paddingVertical: Spacing.two, flexGrow: 1 },
-  emptyWrap: { gap: Spacing.four, paddingHorizontal: Spacing.four },
+  bleed: { marginHorizontal: -Spacing.three },
+  list: { gap: Spacing.two, padding: Spacing.three, paddingTop: Spacing.two, flexGrow: 1 },
+  emptyWrap: { gap: Spacing.four },
 });

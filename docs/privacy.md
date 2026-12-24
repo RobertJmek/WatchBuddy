@@ -27,7 +27,7 @@ the app handles and how.
 - **Push notifications**: only if you allow them. Your phone's push token
   (an address for notifications, not tied to your contacts or location), the
   platform (iOS or Android) and which kinds you switched on (replies, likes, new
-  followers). It is deleted when you sign out on that phone or delete your
+  followers, the weekly reminder, the year recap). It is deleted when you sign out on that phone or delete your
   account. To deliver a notification, its text and the token pass through
   [Expo](https://expo.dev)'s push service and then Apple (APNs) or Google
   (Firebase Cloud Messaging).

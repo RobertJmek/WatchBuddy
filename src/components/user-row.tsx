@@ -6,6 +6,7 @@ import { Avatar } from '@/components/avatar';
 import { PressScale } from '@/components/press-scale';
 
 import { FollowButton } from '@/components/follow-button';
+import { IconSymbol } from '@/components/icon-symbol';
 import { useModerationMenu } from '@/components/moderation-menu';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
@@ -46,23 +47,31 @@ function UnblockButton({ user, name }: { user: UserResult; name: string }) {
   );
 }
 
+/** What to call someone: their name, else their @handle. */
+export const nameOf = (user: UserResult) =>
+  user.display_name?.trim() || (user.username ? `@${user.username}` : 'User');
+
 /**
  * A person row with avatar, name, @handle and a Follow toggle; taps to profile.
  * `variant="blocked"` swaps the toggle for Unblock (the Blocked accounts list) —
  * a primitive rather than a `trailing` node so the `memo` keeps holding.
+ * A suggested person has a `note` (why) in place of the handle, and a × (`onDismiss`).
  */
 export const UserRow = memo(function UserRow({
   user,
   variant = 'follow',
+  note,
+  onDismiss,
 }: {
   user: UserResult;
   variant?: 'follow' | 'blocked';
+  note?: string;
+  onDismiss?: () => void;
 }) {
   const router = useRouter();
   const c = useTheme();
-  const name =
-    user.display_name?.trim() ||
-    (user.username ? `@${user.username}` : 'User');
+  const name = nameOf(user);
+  const under = note ?? (user.username ? `@${user.username}` : null);
 
   return (
     <PressScale
@@ -71,20 +80,34 @@ export const UserRow = memo(function UserRow({
         router.push({ pathname: '/user/[id]', params: { id: user.id } })
       }
       accessibilityRole="button"
-      accessibilityLabel={`${name}, open profile`}>
+      // iOS reads the row as one element, so its × is an action on it.
+      accessibilityActions={onDismiss && [{ name: 'dismiss', label: "Don't suggest" }]}
+      onAccessibilityAction={onDismiss}
+      accessibilityLabel={note ? `${name}, ${note}, open profile` : `${name}, open profile`}>
       <Avatar uri={user.avatar_url} name={name} size={44} />
       <ThemedView style={styles.rowText}>
         <ThemedText type="label" numberOfLines={1}>
           {name}
         </ThemedText>
-        {user.username ? (
-          <ThemedText type="small" themeColor="textSecondary">@{user.username}</ThemedText>
+        {under ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {under}
+          </ThemedText>
         ) : null}
       </ThemedView>
       {variant === 'blocked' ? (
         <UnblockButton user={user} name={name} />
       ) : (
         <FollowButton userId={user.id} initialFollowing={user.is_following} />
+      )}
+      {onDismiss && (
+        <Pressable
+          onPress={onDismiss}
+          hitSlop={14}
+          accessibilityRole="button"
+          accessibilityLabel={`Don't suggest ${name}`}>
+          <IconSymbol name="xmark" size={18} tintColor={c.textSecondary} />
+        </Pressable>
       )}
     </PressScale>
   );
