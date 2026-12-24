@@ -9,6 +9,7 @@ import Animated, {
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
 import { Accent, AccentText, Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticToggle } from '@/lib/haptics';
 import { lensAt } from '@/lib/lens';
@@ -53,6 +54,7 @@ export function SegmentedControl<K extends string>({
   onChange: (key: K) => void;
 }) {
   const c = useTheme();
+  const dark = useColorScheme() === 'dark';
   const index = segments.findIndex((s) => s.key === value);
   const position = useSharedValue(index);
   const stop = useSharedValue(0);
@@ -64,14 +66,15 @@ export function SegmentedControl<K extends string>({
     return { width, transform: [{ translateX: left }] };
   });
   return (
-    <View style={[styles.track, { backgroundColor: c.backgroundElement }]}>
+    <View style={[styles.track, { backgroundColor: c.backgroundSelected }]}>
       <View
         style={styles.row}
         onLayout={(e) => stop.set(e.nativeEvent.layout.width / segments.length)}
         accessibilityRole="tablist">
         <Animated.View
           pointerEvents="none"
-          style={[styles.lens, { backgroundColor: c.lens }, lens]}
+          // Light: a white key on a grey track, as iOS draws it.
+          style={[styles.lens, dark ? { backgroundColor: c.lens } : styles.key, lens]}
         />
         {segments.map((s) => {
           const selected = s.key === value;
@@ -113,6 +116,7 @@ export function SegmentedControl<K extends string>({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   lens: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 999 },
+  key: { backgroundColor: '#FFFFFF', boxShadow: '0 1px 4px rgba(0,0,0,0.16)' },
   track: {
     padding: Spacing.half,
     borderRadius: 999,
