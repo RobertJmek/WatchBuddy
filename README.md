@@ -114,6 +114,9 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   and what kind of viewer you are. Any card can be shared as a picture. It has its own switch,
   and all January it is on **Profile** too.
 - **Asymmetric follow** — follow anyone instantly; see follower / following counts and lists.
+- **Suggested people** — who follows you, who the people you follow follow, and who watched the
+  same titles, each with the reason. In **Search → People** and on the Feed; × removes a
+  suggestion.
 - **Public profiles** (`/user/[id]`) — avatar, bio, follower counts, a compact stats summary,
   a **taste summary** (top genres + favorite directors), and **Watching now / Favorites /
   Recently completed** shelves alongside recent activity, plus everything they've **rated**
@@ -225,7 +228,8 @@ supabase/
                            0025 advisor fixes, 0026 avatar hardening,
                            0027 write budgets, 0028 avatar size limit,
                            0029 push notifications, 0030 weekly reminder,
-                           0031 year recap)
+                           0031 year recap,
+                           0032 suggested people)
   functions/               Edge Functions (tmdb-proxy, delete-account)
 ```
 

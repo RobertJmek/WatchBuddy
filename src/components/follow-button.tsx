@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Accent, AccentText } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticToggle } from '@/lib/haptics';
-import { follow, unfollow } from '@/lib/social';
+import { follow, unfollow, type UserResult } from '@/lib/social';
 import { keys } from '@/lib/keys';
 
 /**
@@ -47,6 +47,11 @@ export function FollowButton({
       else await unfollow(userId);
       queryClient.invalidateQueries({ queryKey: keys.follow(userId) });
       queryClient.invalidateQueries({ queryKey: keys.followCounts() });
+      queryClient.invalidateQueries({ queryKey: keys.feed() });
+      // Marked, not refetched: a suggested person stays in place as Following.
+      queryClient.setQueryData<UserResult[]>(keys.suggestedPeople(), (people) =>
+        people?.map((p) => (p.id === userId ? { ...p, is_following: next } : p)),
+      );
     } catch {
       setFollowing(!next); // revert
       onChange?.(!next);

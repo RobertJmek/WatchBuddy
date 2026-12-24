@@ -22,6 +22,7 @@ import { ShelfSkeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
+import { SuggestedPeople } from '@/components/suggested-people';
 import { UserRow } from '@/components/user-row';
 import { Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
@@ -300,9 +301,19 @@ export default function SearchScreen() {
         )}
 
         {mode === 'people-hint' && (
-          <ThemedText style={[styles.empty, { color: c.textSecondary }]}>
-            Type a name or username.
-          </ThemedText>
+          <ScrollView
+            style={styles.bleed}
+            contentContainerStyle={[styles.inset, styles.list, { paddingBottom: barSpace }]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag">
+            <SuggestedPeople
+              empty={
+                <ThemedText style={[styles.empty, { color: c.textSecondary }]}>
+                  Type a name or username.
+                </ThemedText>
+              }
+            />
+          </ScrollView>
         )}
 
         {mode === 'people' && !failed && (

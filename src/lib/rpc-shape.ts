@@ -1,5 +1,6 @@
 import type { FeedItem, FeedRow } from '@/lib/feed';
 import type { RawStats } from '@/lib/stats';
+import type { SuggestedPerson } from '@/lib/suggested-people';
 import type { YearRecap } from '@/lib/year-recap';
 import type { YourWeek } from '@/lib/your-week';
 
@@ -188,4 +189,19 @@ export function parseYearRecap(data: unknown): YearRecap {
   rows('genres', { name: 'string', count: 'number' });
   rows('popular', { ...TITLE, seen: 'boolean' });
   return raw as unknown as YearRecap;
+}
+
+/** Every row `get_suggested_people` returned, or a throw naming what was wrong. */
+export function parseSuggestedPeople(data: unknown): SuggestedPerson[] {
+  const { raw, fail, rows } = shape('get_suggested_people', { people: data ?? [] });
+  rows('people', {
+    id: 'string',
+    username: 'string',
+    follows_you: 'boolean',
+    mutuals: 'number',
+    shared_titles: 'number',
+  });
+  const people = raw.people as SuggestedPerson[];
+  if (people.some((p) => !Array.isArray(p.mutual_names))) fail('mutual_names is not a list');
+  return people;
 }
