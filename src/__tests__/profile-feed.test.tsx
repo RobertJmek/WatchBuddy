@@ -10,7 +10,7 @@ import { renderApp } from './helpers';
 const mockPush = jest.fn();
 const mockCycle = jest.fn();
 const mockSignOut = jest.fn();
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush }), useFocusEffect: () => {} }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useNavigation: () => ({ getParent: () => undefined }), useRouter: () => ({ push: mockPush }), useFocusEffect: () => {} }));
 jest.mock('@/lib/haptics');
 jest.mock('@/lib/push', () => ({ pushSupported: true }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, signOut: mockSignOut }) }));
