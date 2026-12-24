@@ -145,7 +145,6 @@ export default function UserProfileScreen() {
   const reviewTotal = reviewsQ.data?.total ?? 0;
 
   const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
-  const header = useHeroHeader(over, () => router.back());
 
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
@@ -185,6 +184,7 @@ export default function UserProfileScreen() {
   const statusLoading = !isMe && !statusQ.isFetchedAfterMount;
   // No cover to sit on: a plain header.
   const hidden = profileQ.isLoading || statusLoading || status !== 'none';
+  const header = useHeroHeader(over && !hidden, () => router.back());
   const subject = { id, username: profile?.username ?? null, name };
   // Someone who blocked you can still be reported — otherwise blocking you right
   // after harassing you would leave nothing reportable. Blocking them back keeps
@@ -348,7 +348,9 @@ export default function UserProfileScreen() {
       {!hidden && <HeroStatusBar over={over} />}
       <Stack.Screen
         options={{
-          ...(hidden ? { headerShown: true, title: '' } : header),
+          // Options merge, so a profile that gets blocked has to say what changes.
+          ...header,
+          headerTransparent: !hidden,
           // Share on any profile you can see. No ⋯ on your own; one you cannot
           // open still gets Report and Block (see `openOptions`). On iOS they are
           // native bar buttons, each in its own glass circle: a custom view

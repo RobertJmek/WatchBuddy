@@ -131,6 +131,7 @@ export default function EditProfileScreen() {
   const avatarUri = picked?.uri ?? profile?.avatar_url ?? null;
 
   async function pickAvatar() {
+    if (saving) return; // it would miss the save already on its way
     const image = await pickAvatarImage();
     if (image) setPicked(image);
   }

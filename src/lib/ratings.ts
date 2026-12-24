@@ -75,17 +75,6 @@ export async function setRating(
  * through `setRating` silently undid a score change made since the thread
  * loaded — found on the simulator while testing PR #88.
  */
-/** What a review is of, for a list that only carries the review's id. */
-export async function getRatedEntity(ratingId: string) {
-  const { data, error } = await supabase
-    .from('ratings')
-    .select('entity_type, entity_id')
-    .eq('id', ratingId)
-    .single();
-  if (error) throw error;
-  return data as { entity_type: RatingEntityType; entity_id: string };
-}
-
 export async function setReviewText(
   entityType: RatingEntityType,
   entityId: string,
@@ -96,8 +85,22 @@ export async function setReviewText(
   });
   const { error } = await q
     .eq('entity_type', entityType)
-    .eq('entity_id', entityId);
+    .eq('entity_id', entityId)
+    // No rating to write on (removed on another device) is a failure, not a save.
+    .select('id')
+    .single();
   if (error) throw error;
+}
+
+/** What a review is of, for a list that only carries the review's id. */
+export async function getRatedEntity(ratingId: string) {
+  const { data, error } = await supabase
+    .from('ratings')
+    .select('entity_type, entity_id')
+    .eq('id', ratingId)
+    .single();
+  if (error) throw error;
+  return data as { entity_type: RatingEntityType; entity_id: string };
 }
 
 /** One user's written review of a title, for the community list. */

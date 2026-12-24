@@ -39,11 +39,16 @@ export function useEpisodeLog() {
   // The episode last logged from each card (by show), offered as Undo.
   const [lastLogged, setLastLogged] = useState<ReadonlyMap<string, Episode>>(new Map());
 
+  // The show whose last episode was just logged: gone from the server's list, it
+  // keeps its card for the Undo until you leave. Any other show that goes, goes.
+  const [finished, setFinished] = useState<string | null>(null);
+
   const { data, refetch } = useQuery(yourWeekOptions);
   // The page stays mounted under the ones it opens: a watch logged there must
   // move Up next on before its button can be pressed again.
   useFocusEffect(
     useCallback(() => {
+      setFinished(null);
       refetch();
     }, [refetch]),
   );
@@ -54,10 +59,13 @@ export function useEpisodeLog() {
   const added = (data?.watching ?? []).map((u) => u.title_id).filter((id) => !order.includes(id));
   if (added.length > 0) setOrder([...order, ...added]);
   const items = data?.watching ?? [];
-  // A show whose last episode was just logged keeps its card for the Undo.
   const cards = [
     ...items,
-    ...[...lastLogged.values()].filter((u) => !items.some((i) => i.title_id === u.title_id)),
+    ...[...lastLogged.values()].filter(
+      (u) =>
+        (u.title_id === finished || pending.has(u.episode_id)) &&
+        !items.some((i) => i.title_id === u.title_id),
+    ),
   ].sort((a, b) => order.indexOf(a.title_id) - order.indexOf(b.title_id));
 
   const setPendingFor = (u: Episode, on: boolean) =>
@@ -94,6 +102,8 @@ export function useEpisodeLog() {
       await logEpisodeWatch(u.episode_id, u.title_id);
       setLastFor(u, u);
       await settle();
+      const week = queryClient.getQueryData<YourWeek>(keys.yourWeek());
+      if (!week?.watching.some((w) => w.title_id === u.title_id)) setFinished(u.title_id);
     } catch {
       hapticFailure();
       bumpEpisodes(-1);

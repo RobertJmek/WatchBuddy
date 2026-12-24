@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { AppState, StyleSheet, TextInput, View } from 'react-native';
 import {
   KeyboardAwareScrollView,
   KeyboardStickyView,
@@ -23,7 +23,12 @@ import { useBottomGap } from '@/hooks/use-bottom-gap';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticTick } from '@/lib/haptics';
 import { invalidateReviews, keys } from '@/lib/keys';
-import { getRating, setRating, type Rating, type RatingEntityType } from '@/lib/ratings';
+import {
+  getRating,
+  setReviewText,
+  type Rating,
+  type RatingEntityType,
+} from '@/lib/ratings';
 import { getTitleById, imageUrl } from '@/lib/tmdb';
 
 /** Matches the server's limit (migration 0021). */
@@ -53,7 +58,11 @@ export default function WriteReviewScreen() {
     queryFn: () => getTitleById(titleId),
     staleTime: Infinity,
   });
-  const { data: rating } = useQuery({
+  const {
+    data: rating,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: keys.myRating(titleId),
     queryFn: () => getRating(type, titleId),
   });
@@ -68,18 +77,24 @@ export default function WriteReviewScreen() {
   const left = REVIEW_MAX - text.length;
   const [state, setState] = useState<'idle' | 'saving' | 'failed'>('idle');
 
-  // What to leave behind on the way out: undefined = untouched, null = no draft.
+  // What to leave behind on the way out, or in the background, where the system
+  // may end the app: undefined = untouched, null = no draft.
   const draft = useRef<string | null>(undefined);
-  useEffect(
-    () => () => {
-      queryClient.setQueryData(keys.reviewDraft(titleId), draft.current);
-    },
-    [queryClient, titleId],
-  );
+  const open = useRef(false);
+  useEffect(() => {
+    const keep = () => queryClient.setQueryData(keys.reviewDraft(titleId), draft.current);
+    const background = AppState.addEventListener('change', keep);
+    open.current = true;
+    return () => {
+      open.current = false;
+      background.remove();
+      keep();
+    };
+  }, [queryClient, titleId]);
 
   function write(next: string) {
     setTyped(next);
-    draft.current = next === saved ? null : next;
+    draft.current = next === saved || !next.trim() ? null : next;
   }
 
   async function save() {
@@ -87,20 +102,22 @@ export default function WriteReviewScreen() {
     setState('saving');
     const review = text.trim();
     try {
-      await setRating(type, titleId, rating.value, review);
+      await setReviewText(type, titleId, review);
     } catch {
       setState('failed');
       hapticFailure();
       return;
     }
     draft.current = null;
+    queryClient.setQueryData(keys.reviewDraft(titleId), null);
     hapticSuccess();
     queryClient.setQueryData<Rating | null>(
       keys.myRating(titleId),
       (r) => r && { ...r, review: review || null },
     );
     invalidateReviews(queryClient);
-    router.back();
+    // Closed while it was saving: there is nothing left to go back from.
+    if (open.current) router.back();
   }
 
   return (
@@ -140,20 +157,47 @@ export default function WriteReviewScreen() {
               {rating && <Score value={rating.value} />}
             </View>
           </View>
-          <TextInput
-            style={[styles.text, { color: c.text }]}
-            value={text}
-            onChangeText={write}
-            placeholder={rating ? `What made it a ${rating.value}?` : undefined}
-            placeholderTextColor={c.textSecondary}
-            selectionColor={c.tint}
-            accessibilityLabel="Your review"
-            maxLength={REVIEW_MAX}
-            multiline
-            scrollEnabled={false}
-            autoFocus
-          />
-          {!text && (
+          {/* Typing before the saved review is here would replace it unseen. */}
+          {rating && (
+            <TextInput
+              style={[styles.text, { color: c.text }]}
+              value={text}
+              onChangeText={write}
+              placeholder={`What made it a ${rating.value}?`}
+              placeholderTextColor={c.textSecondary}
+              selectionColor={c.tint}
+              accessibilityLabel="Your review"
+              maxLength={REVIEW_MAX}
+              multiline
+              scrollEnabled={false}
+              autoFocus
+              editable={state !== 'saving'}
+            />
+          )}
+          {!rating && isError && (
+            <View style={styles.starters}>
+              <ThemedText themeColor="textSecondary">
+                Couldn&apos;t load your review.
+              </ThemedText>
+              <Pressable
+                onPress={() => void refetch()}
+                hitSlop={12}
+                accessibilityRole="button">
+                <ThemedText themeColor="tint">Try again</ThemedText>
+              </Pressable>
+            </View>
+          )}
+          {!!saved && text !== saved && state !== 'saving' && (
+            <Pressable
+              onPress={() => write(saved)}
+              hitSlop={12}
+              accessibilityRole="button">
+              <ThemedText type="smallBold" themeColor="tint">
+                Undo changes
+              </ThemedText>
+            </Pressable>
+          )}
+          {rating && !text && (
             <Animated.View
               entering={FadeIn.duration(200)}
               exiting={FadeOut.duration(120)}

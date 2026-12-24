@@ -48,9 +48,10 @@ describe.each([
   ['Your week', YourWeekScreen],
   ['the Library', LibraryScreen],
 ])('Up next on %s', (_name, Screen) => {
+  let app: ReturnType<typeof renderApp>;
   beforeEach(async () => {
     jest.mocked(getYourWeek).mockResolvedValue(week(5));
-    renderApp(<Screen />);
+    app = renderApp(<Screen />);
     await screen.findByLabelText('Log S1 E5 of Game of Thrones');
   });
   afterEach(() => jest.clearAllMocks());
@@ -102,6 +103,14 @@ describe.each([
     expect(screen.getByText(/✓ Logged S1 E5/)).toBeTruthy();
     fireEvent.press(undo);
     await waitFor(() => expect(removeOneEpisodeWatch).toHaveBeenCalledWith('e5'));
+  });
+
+  it('a show dropped after a log leaves, whatever was logged from its card', async () => {
+    await logIt();
+    await screen.findByLabelText('Log S1 E6 of Game of Thrones');
+    jest.mocked(getYourWeek).mockResolvedValue({ ...week(6), watching: [] });
+    await act(() => app.client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByText('Game of Thrones')).toBeNull());
   });
 
   it('a failed save says so and leaves the button ready again', async () => {
