@@ -41,7 +41,10 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   in the box.
 - **Hot this week** — trending movies and TV shown by default on the Search tab as horizontal
   poster shelves; tap a shelf header to browse the whole feed as a grid.
-- **People search:** type `@` to find other users by username or name, and follow them.
+- **People search:** the *People* segment (or a leading `@`) finds other users by username or
+  name, so you can follow them.
+- **Up next** — the Library opens on the next episode of every show you're watching, with a
+  one-tap log and undo.
 - Full **title detail** — poster, overview, TMDB / IMDb / WatchBuddy ratings, and seasons/episodes.
 
 ### Track

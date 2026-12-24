@@ -233,7 +233,7 @@ export default function TutorialScreen() {
       key="friends"
       title="Find friends"
       body="Follow friends to see what they watch and rate.">
-      <Step label="Search for a username, then tap Follow" note="In Search, type @ before a name.">
+      <Step label="Search for a username, then tap Follow" note="In Search, tap People.">
         <View style={[styles.field, field]}>
           <ThemedText style={{ color: c.textSecondary }}>@</ThemedText>
           <TextInput

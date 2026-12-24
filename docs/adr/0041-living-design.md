@@ -1,0 +1,52 @@
+# ADR 0041 — Living design: glass, capsules, colour from the art
+
+**Status:** accepted · app only, no backend change · amends ADR 0032 (button
+corners), ADR 0033/0032's "no animation on tab content", ADR 0023 (the tab bar)
+
+## Context
+
+A UI review found the app correct but static: Diary days ran into each other, the
+next episode was only reachable from the Sunday push, a title's name sat on a
+photograph, and nothing moved between states. Robert approved an interactive
+prototype and asked that no existing gesture, animation or haptic change.
+
+## Decision
+
+- **Glass only for controls that float over content**: the tab bar and the Diary's
+  day strip (`components/glass.tsx`). Real Liquid Glass where iOS 26 has it, a
+  plain surface elsewhere. It is tinted, because clear glass over a bright poster
+  leaves labels unreadable.
+- **One lens** marks what is selected (tab bar, segmented control, day strip). It
+  stretches while it travels (`lib/lens.ts`). The tab bar's is drawn from the
+  pager's scroll position on the UI thread, so it follows the finger.
+- **The tab bar floats.** Everything that scrolls in a tab pads its end by
+  `useTabBarSpace()`.
+- **Ambient colour**: the front poster, blurred, behind the top of each tab. Its
+  veil (80 % dark, 85 % light) is what keeps text at 4.5:1 over any art.
+- **Buttons are capsules**; cards are 24–28pt. Fields stay 16pt.
+- **Diary**: one card per day; a show whose seasons were logged on one day is a
+  stack that opens in place.
+- **Up next** sits on top of the Library, shared with Your week and the title page
+  (`useEpisodeLog`). Cards keep their place after a log; the server's order would
+  pull the logged one out from under the finger.
+- **Title page**: the poster whole, the text below it, then one row: log the next
+  episode (or the movie) and the status, which opens into a menu in place.
+  Tapping the current status no longer removes the title; Remove from library is
+  its own row. The rating card's number grows with the score.
+- **Search** has Movies & TV | People. A leading `@` still means people.
+- **Tests**: Jest + React Native Testing Library, in CI. They lock the rating drag,
+  swipes, haptics and tab behaviour as they were before the redesign.
+
+## Not done, on purpose
+
+- The poster zooming into the title page (`Link.AppleZoom`): iOS 18+ only, and it
+  replaces the slide-up and pull-to-close this redesign had to preserve.
+- "N episodes left" on Up next and "People you may know" in the Feed: both were in
+  the prototype and neither has data behind it. They need a new RPC.
+
+## Consequences
+
+- Installed builds are unaffected. Feed rows cached by an older version have no
+  poster path and render without one.
+- `expo-glass-effect` is now a direct dependency (it already shipped with
+  expo-router), so no new native code.
