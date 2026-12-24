@@ -9,8 +9,8 @@ import { focusManager } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { type ComponentProps, useEffect } from 'react';
-import { AppState, Platform, useColorScheme } from 'react-native';
+import { type ComponentProps, type ReactNode, useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
@@ -19,6 +19,7 @@ import { KeyboardDismissButton } from '@/components/keyboard-dismiss-button';
 import { TitleMenuHost, TitleMenuPage } from '@/components/title-menu';
 import { SwipeNav } from '@/components/swipe-nav';
 import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { markWelcomeSeen, useWelcomeSeen } from '@/lib/onboarding';
 import { usePushTaps } from '@/lib/push';
@@ -211,9 +212,16 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
+/** Below `ThemePreferenceProvider`, so the headers follow the same theme as the pages. */
+function NavTheme({ children }: { children: ReactNode }) {
+  return (
+    <ThemeProvider value={useColorScheme() === 'dark' ? NavDark : NavLight}>
+      {children}
+    </ThemeProvider>
+  );
+}
 
+export default function RootLayout() {
   // Refetch stale queries when the app returns to the foreground.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (status) => {
@@ -231,11 +239,11 @@ export default function RootLayout() {
         persistOptions={{ persister: asyncStoragePersister, maxAge: CACHE_MAX_AGE }}>
         <ThemePreferenceProvider>
           <AuthProvider>
-            <ThemeProvider value={colorScheme === 'dark' ? NavDark : NavLight}>
+            <NavTheme>
               <KeyboardProvider>
                 <RootNavigator />
               </KeyboardProvider>
-            </ThemeProvider>
+            </NavTheme>
           </AuthProvider>
         </ThemePreferenceProvider>
       </PersistQueryClientProvider>

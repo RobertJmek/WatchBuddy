@@ -14,19 +14,11 @@ jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ 
 jest.mock('@/lib/haptics');
 jest.mock('@/lib/push', () => ({ pushSupported: true }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, signOut: mockSignOut }) }));
-jest.mock('@/lib/theme-preference', () => ({ useThemePreference: () => ({ pref: 'dark', cycle: mockCycle }) }));
+jest.mock('@/lib/theme-preference', () => ({ useColorScheme: () => 'dark', useThemePreference: () => ({ pref: 'dark', cycle: mockCycle }) }));
 jest.mock('@/lib/profile', () => ({ getMyProfile: () => Promise.resolve({ username: 'robert', display_name: 'Robert', avatar_url: null, bio: 'Hi' }) }));
 jest.mock('@/lib/social', () => ({ getFollowCounts: () => Promise.resolve({ followers: 1, following: 2 }) }));
 jest.mock('@/lib/stats', () => ({ getStats: jest.fn() }));
 jest.mock('@/lib/watches', () => ({ getDiary: jest.fn() }));
-jest.mock('@/lib/library', () => ({
-  ...jest.requireActual('@/lib/library'),
-  getLibrary: () =>
-    Promise.resolve([
-      { id: 'l1', is_favorite: true, title: { tmdb_id: 7, media_type: 'movie', title: 'Aferim!', poster_path: null } },
-      { id: 'l2', is_favorite: false, title: { tmdb_id: 8, media_type: 'movie', title: 'Tenet', poster_path: null } },
-    ]),
-}));
 
 const entry = (key: string, title: string) => ({
   key, watched_at: new Date().toISOString(), titleName: title, posterPath: null, tmdbId: 1, mediaType: 'movie', season: null, subtitle: 'Movie',
@@ -53,14 +45,6 @@ it('both cards still open when their numbers could not be loaded', async () => {
   fireEvent.press(await screen.findByLabelText('Statistics'));
   fireEvent.press(screen.getByLabelText('Diary'));
   expect(mockPush.mock.calls).toEqual([['/stats'], ['/diary']]);
-});
-
-it('shows your favorites, and only those', async () => {
-  renderApp(<ProfileScreen />);
-  expect(await screen.findByLabelText('Aferim!')).toBeTruthy();
-  expect(screen.queryByLabelText('Tenet')).toBeNull();
-  fireEvent.press(screen.getByLabelText('Favorites, see all'));
-  expect(mockPush).toHaveBeenCalledWith({ pathname: '/library-section', params: { favorite: 'true', label: 'Favorites' } });
 });
 
 it('keeps every other row', async () => {

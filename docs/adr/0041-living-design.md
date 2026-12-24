@@ -57,6 +57,10 @@ prototype and asked that no existing gesture, animation or haptic change.
   of the page's first poster.
 - **Statistics**: watch time first, then one chart per question.
 - **Search** has Movies & TV | People. A leading `@` still means people.
+- **One theme for the whole app**: `ThemePreferenceProvider` decides the scheme and every
+  component reads it from there (`hooks/use-color-scheme.ts`), never from React Native.
+  React Native waits for an iOS event per component, and a missed one left dark-theme
+  text on light pages.
 - **Tests**: Jest + React Native Testing Library, in CI. They lock the rating drag,
   swipes, haptics and tab behaviour as they were before the redesign.
 
