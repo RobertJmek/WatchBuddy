@@ -7,6 +7,7 @@ import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet } from 'react-native';
 
+import { Ambient } from '@/components/ambient';
 import { ActivityList } from '@/components/activity-list';
 import { NotificationsList } from '@/components/notifications-list';
 import { SegmentedControl, type Segment } from '@/components/segmented-control';
@@ -87,6 +88,8 @@ export default function FeedScreen() {
   });
 
   const items = data?.pages.flatMap((p) => p.items) ?? [];
+  // The newest title a friend touched colours the page.
+  const ambient = items.map((i) => ('title' in i ? i.title?.posterPath : null)).find(Boolean);
   const followsNobody = (counts?.following ?? 0) === 0;
 
   const [refreshing, setRefreshing] = useState(false);
@@ -161,6 +164,7 @@ export default function FeedScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <Ambient posterPath={ambient} />
       <TopSafeAreaView style={styles.safeArea}>
         <ThemedText type="title" style={styles.heading}>
           Feed

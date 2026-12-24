@@ -8,31 +8,38 @@ import {
   Tabs,
 } from 'expo-router/ui';
 import {
-  type ComponentProps,
   type ReactNode,
   useCallback,
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import {
-  Image,
-  type ImageSourcePropType,
+  type LayoutChangeEvent,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import PagerView, { type PagerViewProps } from 'react-native-pager-view';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  type SharedValue,
+  useAnimatedStyle,
+  useEvent,
+  useSharedValue,
+} from 'react-native-reanimated';
 
+import { Glass } from '@/components/glass';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { Accent, Spacing, Type } from '@/constants/theme';
+import { TAB_BAR_HEIGHT, useTabBarBottom } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
 import { hapticTick } from '@/lib/haptics';
+import { lensAt } from '@/lib/lens';
 import { getUnreadCount, subscribeToNotifications } from '@/lib/notifications';
 import { setAppBadge, syncPush } from '@/lib/push';
 import { TabPagerProvider } from '@/lib/tab-pager';
@@ -43,8 +50,10 @@ import { emitTabReset } from '@/lib/tab-reset';
  * headless `Tabs` from `expo-router/ui` plus a `PagerView` holding all four tab
  * screens side by side: the pager owns the horizontal swipe and the navigation
  * state follows it (`onPageSelected` → `JUMP_TO`), while a tab press moves the
- * pager (`state.index` → `setPage`). The bar is a JS `View` — the trade
- * (SF Symbols, the native badge, iOS 26's glass) is recorded in ADR 0023.
+ * pager (`state.index` → `setPage`). The bar is ours (ADR 0023): it floats over
+ * the pages on glass, and its lens is drawn from the pager's own scroll position
+ * on the UI thread, so it follows the finger through a swipe (ADR 0041). Screens
+ * pad their scrolling content by `useTabBarSpace()`.
  *
  * Every tab body owns horizontal gestures of its own — swipe-to-log rows in
  * Search, swipe-to-dismiss in the Feed, poster shelves everywhere. They win
@@ -63,6 +72,8 @@ import { emitTabReset } from '@/lib/tab-reset';
  * neighbour the bar shows.
  */
 const TAB_ORDER = ['feed', '(library)', 'explore', 'profile'] as const;
+
+const AnimatedPager = Animated.createAnimatedComponent(PagerView);
 
 export default function AppTabs() {
   // Unread personal notifications badge the Feed tab (their home).
@@ -92,11 +103,14 @@ export default function AppTabs() {
     });
   }, [session?.user.id, queryClient]);
 
+  /** The pager's position, 0 to 3, fractional while it moves. */
+  const position = useSharedValue(1);
+
   return (
     <Tabs>
-      <PagedTabSlot />
+      <PagedTabSlot position={position} />
       <TabList asChild>
-        <TabBar>
+        <TabBar position={position}>
           <TabTrigger name="feed" href="/feed" asChild>
             <TabButton
               label="Feed"
@@ -117,10 +131,7 @@ export default function AppTabs() {
             <TabButton
               label="Library"
               icon={(color) => (
-                <TintedImage
-                  source={require('@/assets/images/tabIcons/home.png')}
-                  color={color}
-                />
+                <IconSymbol name="books.vertical" size={22} tintColor={color} />
               )}
             />
           </TabTrigger>
@@ -132,10 +143,7 @@ export default function AppTabs() {
             <TabButton
               label="Search"
               icon={(color) => (
-                <TintedImage
-                  source={require('@/assets/images/tabIcons/explore.png')}
-                  color={color}
-                />
+                <IconSymbol name="magnifyingglass" size={22} tintColor={color} />
               )}
             />
           </TabTrigger>
@@ -164,7 +172,7 @@ export default function AppTabs() {
  * `TAB_ORDER`), translated by `pageOf` / `pages[position]` on the way in and
  * out. `settled` holds a pager position.
  */
-function PagedTabSlot() {
+function PagedTabSlot({ position }: { position: SharedValue<number> }) {
   const { state, navigation, descriptors } = Navigator.useContext();
   const pager = useRef<PagerView>(null);
 
@@ -182,6 +190,17 @@ function PagedTabSlot() {
     [pages, state.routes],
   );
   const page = pageOf(state.index);
+
+  // Where the lens starts. After that only the pager's scroll moves it.
+  const [firstPage] = useState(page);
+  useEffect(() => position.set(Math.max(firstPage, 0)), [position, firstPage]);
+  const onPageScroll = useEvent<{ position: number; offset: number }>(
+    (e) => {
+      'worklet';
+      position.set(e.position + e.offset);
+    },
+    ['onPageScroll'],
+  );
 
   // The pager reports the page it settled on even when we asked for it, so
   // this ref is what stops a tab press from dispatching a second jump.
@@ -232,7 +251,7 @@ function PagedTabSlot() {
   return (
     <TabPagerProvider value={tabPager}>
       <GestureDetector gesture={native}>
-        <PagerView
+        <AnimatedPager
           ref={pager}
           style={styles.pager}
           initialPage={Math.max(page, 0)}
@@ -244,35 +263,47 @@ function PagedTabSlot() {
           offscreenPageLimit={3}
           overdrag={false}
           keyboardDismissMode="on-drag"
+          onPageScroll={onPageScroll as never}
           onPageSelected={onPageSelected}>
           {pages.map((route) => (
             <View key={route.key} style={styles.page}>
               {descriptors[route.key].render()}
             </View>
           ))}
-        </PagerView>
+        </AnimatedPager>
       </GestureDetector>
     </TabPagerProvider>
   );
 }
 
-function TabBar({ children, style, ...props }: TabListProps) {
+function TabBar({
+  children,
+  position,
+  // `TabList` hands down an in-flow row; the bar floats and lays itself out.
+  style: _style,
+  ...props
+}: TabListProps & { position: SharedValue<number> }) {
   const c = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useTabBarBottom();
+  const stop = useSharedValue(0);
+  const onLayout = (e: LayoutChangeEvent) => {
+    stop.value = e.nativeEvent.layout.width / TAB_ORDER.length;
+  };
+  const lens = useAnimatedStyle(() => {
+    const { left, width } = lensAt(position.value, stop.value);
+    return { width, transform: [{ translateX: left }] };
+  });
   return (
-    <View
-      {...props}
-      accessibilityRole="tablist"
-      style={[
-        styles.bar,
-        {
-          backgroundColor: c.background,
-          borderTopColor: c.border,
-          paddingBottom: Math.max(insets.bottom, Spacing.two),
-        },
-        style,
-      ]}>
-      {children}
+    <View pointerEvents="box-none" style={[styles.float, { bottom }]}>
+      <Glass style={styles.bar}>
+        <View {...props} accessibilityRole="tablist" style={styles.row} onLayout={onLayout}>
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.lens, { backgroundColor: c.lens }, lens]}
+          />
+          {children}
+        </View>
+      </Glass>
     </View>
   );
 }
@@ -297,7 +328,7 @@ function TabButton({
   ...props
 }: TabButtonProps) {
   const c = useTheme();
-  const color = isFocused ? c.tint : c.textSecondary;
+  const color = isFocused ? c.tint : c.text;
   const spoken = badge > 0 && badgeNoun ? `${label}, ${badge} ${badgeNoun}` : label;
   return (
     <Pressable
@@ -319,35 +350,34 @@ function TabButton({
   );
 }
 
-/** The PNG tab icons are template images: one glyph, tinted per state. */
-function TintedImage({
-  source,
-  color,
-}: {
-  source: ImageSourcePropType;
-  color: ComponentProps<typeof Image>['tintColor'];
-}) {
-  return <Image source={source} style={styles.pngIcon} tintColor={color} />;
-}
+const BAR_INSET = 4;
 
 const styles = StyleSheet.create({
   pager: { flex: 1 },
   page: { flex: 1 },
+  float: { position: 'absolute', left: Spacing.three + 4, right: Spacing.three + 4 },
   bar: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.two,
+    height: TAB_BAR_HEIGHT,
+    borderRadius: TAB_BAR_HEIGHT / 2,
+    padding: BAR_INSET,
+    boxShadow: '0px 8px 24px rgba(0,0,0,0.22)',
+  },
+  row: { flex: 1, flexDirection: 'row' },
+  lens: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: TAB_BAR_HEIGHT / 2 - BAR_INSET,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.one,
-    paddingVertical: Spacing.one,
+    gap: 2,
   },
   pressed: { opacity: 0.6 },
   label: { fontFamily: Type.medium, fontSize: 11 },
-  pngIcon: { width: 22, height: 22 },
   badge: {
     position: 'absolute',
     top: -4,

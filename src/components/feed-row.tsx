@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -6,10 +7,11 @@ import { Avatar } from '@/components/avatar';
 import { Pressable } from '@/components/pressable';
 import { ReviewRow } from '@/components/review-row';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { FeedActor, FeedItem } from '@/lib/feed';
 import { openTitle } from '@/lib/navigation';
+import { imageUrl } from '@/lib/tmdb';
 
 function actorName(a: FeedActor) {
   return a.display_name?.trim() || (a.username ? `@${a.username}` : 'Someone');
@@ -139,6 +141,8 @@ export const FeedRow = memo(function FeedRow({
       break;
   }
 
+  const poster = 'title' in item ? imageUrl(item.title?.posterPath ?? null, 'w185') : null;
+
   return (
     <Pressable
       style={[styles.row, { backgroundColor: c.backgroundElement }]}
@@ -160,6 +164,15 @@ export const FeedRow = memo(function FeedRow({
           {formatEventTime(item.createdAt)}
         </ThemedText>
       </View>
+      {poster && (
+        <Image
+          testID="feed-poster"
+          source={{ uri: poster }}
+          style={styles.poster}
+          contentFit="cover"
+          transition={200}
+        />
+      )}
     </Pressable>
   );
 });
@@ -169,8 +182,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    borderRadius: Spacing.three,
+    borderRadius: 24,
     padding: Spacing.three,
   },
+  poster: { width: 48, height: 72, borderRadius: 12, backgroundColor: PlaceholderBg },
   body: { flex: 1, gap: Spacing.half },
 });

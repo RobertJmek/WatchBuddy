@@ -13,6 +13,8 @@ export type DiaryEntry = {
   subtitle: string | null;
   tmdbId: number;
   mediaType: 'movie' | 'tv';
+  /** The season the grouped episodes belong to; null for a movie. */
+  season: number | null;
   /** Underlying watch rows (1 for movies, N for grouped episode entries). */
   rows: { id: string; watched_at: string }[];
 };
@@ -78,7 +80,7 @@ export function mergeDiaryPage(
 }
 
 /** The device's calendar day of an instant, as YYYY-MM-DD. */
-function localDayKey(iso: string): string {
+export function localDayKey(iso: string | Date): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -105,6 +107,7 @@ export function groupDiary(watches: DiaryWatch[]): DiaryEntry[] {
         subtitle: 'Movie',
         tmdbId: r.title?.tmdb_id as number,
         mediaType: r.title?.media_type ?? 'movie',
+        season: null,
         rows: [{ id: r.id, watched_at: r.watched_at }],
       });
       continue;
@@ -139,6 +142,7 @@ export function groupDiary(watches: DiaryWatch[]): DiaryEntry[] {
       subtitle,
       tmdbId: r.title?.tmdb_id as number,
       mediaType: r.title?.media_type ?? 'tv',
+      season: ep?.season_number ?? null,
       rows: group.map((g) => ({ id: g.id, watched_at: g.watched_at })),
     };
   });
@@ -149,4 +153,75 @@ export function groupDiary(watches: DiaryWatch[]): DiaryEntry[] {
       { watched_at: a.watched_at, id: a.rows[0].id },
     ),
   );
+}
+
+/** One row of a Diary day: a watch, or one show's seasons logged that day. */
+type DiaryStack = Omit<DiaryEntry, 'kind' | 'rows'> & {
+  /** More than one = the row opens onto these. */
+  entries: DiaryEntry[];
+};
+
+export type DiaryDay = {
+  /** YYYY-MM-DD on this device's calendar. */
+  key: string;
+  stacks: DiaryStack[];
+};
+
+/**
+ * Diary entries (newest first) → calendar days, newest first. Catching up on a
+ * show logs every season on the same day; those become one stack ("5 seasons ·
+ * 69 episodes") instead of five rows that push the rest of the day away.
+ */
+export function diaryDays(entries: DiaryEntry[]): DiaryDay[] {
+  const days = new Map<string, Map<string, DiaryStack>>();
+  for (const entry of entries) {
+    const day = localDayKey(entry.watched_at);
+    let stacks = days.get(day);
+    if (!stacks) days.set(day, (stacks = new Map()));
+    // A movie watched twice in a day is two watches, so it never stacks.
+    const key = entry.kind === 'movie' ? entry.id : `tv_${entry.tmdbId}`;
+    const stack = stacks.get(key);
+    if (stack) stack.entries.push(entry);
+    else stacks.set(key, { ...entry, id: `${day}_${key}`, entries: [entry] });
+  }
+  return [...days].map(([key, stacks]) => ({
+    key,
+    stacks: [...stacks.values()].map((s) => {
+      if (s.entries.length === 1) return s;
+      const entries = [...s.entries].sort((a, b) => (a.season ?? 0) - (b.season ?? 0));
+      const episodes = entries.reduce((n, e) => n + e.rows.length, 0);
+      return { ...s, entries, subtitle: `${entries.length} seasons · ${episodes} episodes` };
+    }),
+  }));
+}
+
+/** What a day is called: "Yesterday" / "Saturday", "November 7", "Sat", "7". */
+export function dayLabel(key: string, now = new Date()) {
+  const [y, m, d] = key.split('-').map(Number);
+  const day = new Date(y, m - 1, d);
+  const fmt = (o: Intl.DateTimeFormatOptions) => day.toLocaleDateString('en-US', o);
+  const ago = (n: number) =>
+    key === localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  const otherYear = y !== now.getFullYear();
+  const weekday = fmt({ weekday: 'long' });
+  return {
+    name: ago(0) ? 'Today' : ago(1) ? 'Yesterday' : weekday,
+    weekday,
+    date: fmt({ month: 'long', day: 'numeric', year: otherYear ? 'numeric' : undefined }),
+    month: fmt({ month: 'long', year: otherYear ? 'numeric' : undefined }),
+    short: fmt({ weekday: 'short' }),
+    number: d,
+  };
+}
+
+/** Every calendar day from `newest` back to `oldest`, newest first. */
+export function calendarDays(newest: string, oldest: string): string[] {
+  const [y, m, d] = newest.split('-').map(Number);
+  const days: string[] = [];
+  // From calendar parts, not milliseconds: a clock change can't skip a day.
+  for (let i = 0; ; i++) {
+    const key = localDayKey(new Date(y, m - 1, d - i));
+    if (key < oldest) return days;
+    days.push(key);
+  }
 }

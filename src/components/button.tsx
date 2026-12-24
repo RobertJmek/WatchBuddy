@@ -9,8 +9,8 @@ type Variant = 'primary' | 'outline' | 'danger';
 
 /**
  * The app's full-width button: a filled accent, or a quiet neutral fill whose
- * text carries the meaning (`outline` in teal, `danger` in red). Corners match
- * the fields and cards it lines up with.
+ * text carries the meaning (`outline` in teal, `danger` in red). A capsule
+ * (ADR 0041).
  */
 export function Button({
   title,
@@ -58,7 +58,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: Spacing.three,
+    borderRadius: 999,
     paddingVertical: Spacing.three,
     alignItems: 'center',
     justifyContent: 'center',

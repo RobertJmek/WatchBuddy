@@ -1,47 +1,44 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import {
   StyleSheet,
-  Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import Animated from 'react-native-reanimated';
 
 import { Pressable } from '@/components/pressable';
 import { SwipeNav } from '@/components/swipe-nav';
 import { FavoriteButton } from '@/components/favorite-button';
 import { IconSymbol } from '@/components/icon-symbol';
-import { LibraryStatusBar } from '@/components/library-status-bar';
-import { MovieWatchBar } from '@/components/movie-watch-bar';
 import { RatingBar } from '@/components/rating-bar';
-import { SwipeToLogRow } from '@/components/swipe-to-log-row';
+import { SeasonRow } from '@/components/season-row';
 import { ReviewRow } from '@/components/review-row';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { TvWatchBar } from '@/components/tv-watch-bar';
+import { Overview } from '@/components/overview';
+import { Progress } from '@/components/progress';
+import { HeroStatusBar, TitleHero, useHeroHeader } from '@/components/title-hero';
+import { seriesPassesOptions } from '@/components/tv-watch-bar';
+import { TitleActions } from '@/components/title-actions';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Glow, Hero, Spacing, Type } from '@/constants/theme';
+import { Hero, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { entityTypeFor, getTitleRatings } from '@/lib/ratings';
-import { fetchAllEpisodes, imageUrl, titleQueryOptions, type MediaType } from '@/lib/tmdb';
-import { keys } from '@/lib/keys';
+import { fetchAllEpisodes, titleQueryOptions, type MediaType } from '@/lib/tmdb';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { markTipDone } from '@/lib/onboarding';
 import { Tip } from '@/components/tip';
 import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { useSessionLog } from '@/lib/use-session-log';
-import { airedOnly, logManyEpisodeWatches, removeEpisodeWatchesByIds } from '@/lib/watches';
+import { airedOnly, episodeTotal, logManyEpisodeWatches, removeEpisodeWatchesByIds } from '@/lib/watches';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
-
-// Roughly the Save/Cancel row below the review composer, plus breathing room.
-// Without it the keyboard stops flush against the input and swallows the very
-// buttons you opened it to reach.
-const COMPOSER_ACTIONS_HEIGHT = 72;
 
 export default function TitleDetailScreen() {
   const bottomGap = useBottomGap();
+  // Under half the screen, so the buttons below it are always in view.
+  const heroHeight = Math.max(360, Math.min(useWindowDimensions().height * 0.5, 440));
   const router = useRouter();
   const c = useTheme();
   const { id, type } = useLocalSearchParams<{
@@ -56,8 +53,6 @@ export default function TitleDetailScreen() {
   const loading = titleQ.isLoading;
   // Never the raw error text (a PostgREST or network message) on screen.
   const error = titleQ.error ? "Couldn't load this title. Try again." : null;
-
-  const year = title?.release_date?.slice(0, 4);
 
   const ratingsQ = useQuery({
     queryKey: keys.titleRatings(title?.id),
@@ -86,7 +81,8 @@ export default function TitleDetailScreen() {
   // layout); pulling it down closes it the same way — past the top on iOS,
   // from the backdrop on Android (`usePullToDismiss`).
   const dismiss = useCallback(() => router.back(), [router]);
-  const { scrollHandler, atTop } = usePullToDismiss(dismiss);
+  const { scrollHandler, atTop, over } = usePullToDismiss(dismiss, heroHeight - 60);
+  const header = useHeroHeader(over, dismiss);
 
   // Swipe a season row right to log it: one more watch of every aired episode
   // in it (a rewatch counts, like the season screen's "Log whole season").
@@ -95,14 +91,9 @@ export default function TitleDetailScreen() {
   // before this screen's SwipeNav, so a drag that starts on a season row is
   // the row's (ADR 0023).
   const queryClient = useQueryClient();
-  const invalidateWatchData = () => {
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
-    queryClient.invalidateQueries({ queryKey: keys.seriesPasses() });
-  };
   const seasonLog = useSessionLog<string[]>(async (ids) => {
     await removeEpisodeWatchesByIds(ids);
-    invalidateWatchData();
+    invalidateWatches(queryClient);
   });
   const logSeason = (tmdbId: number, seasonNumber: number) =>
     seasonLog.log(String(seasonNumber), async () => {
@@ -112,9 +103,21 @@ export default function TitleDetailScreen() {
       const ids = await logManyEpisodeWatches(
         episodes.map((e) => ({ id: e.id, title_id: e.title_id })),
       );
-      invalidateWatchData();
+      invalidateWatches(queryClient);
       return ids;
     }, { repeat: true });
+
+  // The same query as the actions' "Watched N×": one read, both move together.
+  const watched = useQuery({
+    ...seriesPassesOptions(title?.id ?? '', title?.tmdb_id ?? 0, seasons),
+    enabled: title?.media_type === 'tv' && seasons.length > 0,
+  }).data?.watched;
+  const total = episodeTotal(seasons, title?.number_of_episodes ?? null);
+  const seen = Object.entries(watched ?? {}).reduce(
+    (sum, [season, n]) => (Number(season) >= 1 ? sum + n : sum),
+    0,
+  );
+  const reviews = ratingsQ.data?.reviews ?? [];
 
   return (
     // Back is repeated here on purpose: the root layout's back-swipe wraps
@@ -125,35 +128,24 @@ export default function TitleDetailScreen() {
       onSwipeLeft={title ? openReviews : undefined}
       onSwipeRight={dismiss}
       // Android: pull down from the backdrop, never from the content below it.
-      pullDown={{ onPull: dismiss, zoneHeight: BACKDROP_HEIGHT, atTop }}>
+      pullDown={{ onPull: dismiss, zoneHeight: heroHeight, atTop }}>
     <ThemedView style={styles.container}>
+      <HeroStatusBar over={over} />
       <Stack.Screen
         options={{
-          headerShown: true,
-          headerTransparent: true,
-          headerTitle: '',
+          ...header,
           headerTintColor: Hero.headerTint,
           headerRight: title
             ? () => <FavoriteButton titleId={title.id} />
             : undefined,
         }}
       />
-      {/*
-        KeyboardAwareScrollView, not a plain ScrollView: RatingBar's review
-        composer is an inline TextInput partway down this page, and on Android
-        edge-to-edge the keyboard simply covers it (adjustResize is broken —
-        see the review thread's KeyboardStickyView for the pinned-composer half
-        of the same problem). This scrolls the focused input above the keyboard
-        instead. `bottomOffset` keeps the Save/Cancel row under the input
-        visible too, rather than lifting only the field itself.
-      */}
-      <KeyboardAwareScrollView
+      <Animated.ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: bottomGap }]}
-        bottomOffset={COMPOSER_ACTIONS_HEIGHT}
         onScroll={scrollHandler}>
         {loading && (
           <View style={{ gap: Spacing.two }}>
-            <Skeleton style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 0 }} />
+            <Skeleton style={{ width: '100%', height: heroHeight, borderRadius: 0 }} />
             <View style={{ padding: Spacing.three, gap: Spacing.two }}>
               <Skeleton style={{ height: 28, width: '65%' }} />
               <Skeleton style={{ height: 14, width: '40%' }} />
@@ -166,115 +158,36 @@ export default function TitleDetailScreen() {
 
         {title && (
           <>
-            {/* Backdrop header — letterboxed film frame (the signature) */}
-            <View style={styles.backdropWrap}>
-              <Image
-                style={StyleSheet.absoluteFill}
-                source={{
-                  uri:
-                    imageUrl(title.backdrop_path, 'w780') ??
-                    imageUrl(title.poster_path, 'w780') ??
-                    undefined,
-                }}
-                contentFit="cover"
-                transition={200}
-              />
-              <LinearGradient
-                // Dark behind the text, then the still dissolves into the page
-                // in the strip below it (HERO_FADE), so the hero's light text
-                // never sits on the fade to white in light mode.
-                colors={['transparent', 'rgba(0,0,0,0.5)', 'rgba(0,0,0,0.6)', c.background]}
-                locations={[0, 0.45, 1 - HERO_FADE / BACKDROP_HEIGHT, 1]}
-                style={StyleSheet.absoluteFill}
-              />
-              {/* true-black letterbox bar — the film-frame cue */}
-              <View style={styles.letterboxTop} />
-              <View style={styles.headerRow}>
-                <Image
-                  style={styles.poster}
-                  source={{
-                    uri: imageUrl(title.poster_path, 'w342') ?? undefined,
-                  }}
-                  contentFit="cover"
-                  transition={150}
-                />
-                <View style={styles.headerText}>
-                  <Text style={styles.eyebrow}>
-                    {title.media_type === 'tv' ? 'TV Series' : 'Film'}
-                  </Text>
-                  <Text style={styles.titleText} numberOfLines={3}>
-                    {title.title}
-                  </Text>
-                  <Text style={styles.metaText}>
-                    {[
-                      year,
-                      title.media_type === 'tv'
-                        ? title.number_of_seasons != null
-                          ? `${title.number_of_seasons} Season${title.number_of_seasons === 1 ? '' : 's'}`
-                          : null
-                        : title.runtime
-                          ? `${title.runtime} Min`
-                          : null,
-                    ]
-                      .filter(Boolean)
-                      .join('  ·  ')}
-                  </Text>
-                  <View style={styles.pills}>
-                    {title.tmdb_rating != null && (
-                      <View style={styles.pill}>
-                        <Text style={styles.pillText}>
-                          TMDB {title.tmdb_rating.toFixed(1)}
-                        </Text>
-                      </View>
-                    )}
-                    {title.imdb_rating != null && (
-                      <View style={styles.pill}>
-                        <Text style={styles.pillText}>
-                          IMDb {title.imdb_rating.toFixed(1)}
-                        </Text>
-                      </View>
-                    )}
-                    {ratingsQ.data && ratingsQ.data.count > 0 && (
-                      <View style={[styles.pill, styles.pillWb]}>
-                        <Text style={[styles.pillText, styles.pillWbText]}>
-                          WB {ratingsQ.data.average.toFixed(1)} ·{' '}
-                          {ratingsQ.data.count}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </View>
-            </View>
+            <TitleHero title={title} episodes={total} community={ratingsQ.data ?? null} height={heroHeight} />
 
             {/* Body */}
             <View style={styles.body}>
-              <LibraryStatusBar
+              <TitleActions
+                name={title.title}
                 titleId={title.id}
                 tmdbId={title.tmdb_id}
                 mediaType={title.media_type}
+                seasons={seasons}
               />
 
-              {title.media_type === 'movie' && (
-                <MovieWatchBar titleId={title.id} />
-              )}
-              {title.media_type === 'tv' && seasons.length > 0 && (
-                <TvWatchBar titleId={title.id} tmdbId={title.tmdb_id} seasons={seasons} />
+              {seen > 0 && total > 0 && (
+                <View style={styles.progress}>
+                  <View style={styles.progressBar}>
+                    <Progress share={seen / total} />
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {`${Math.min(seen, total)} of ${total} episodes`}
+                  </ThemedText>
+                </View>
               )}
 
-              <View style={[styles.divider, { backgroundColor: c.border }]} />
+              {title.overview ? <Overview text={title.overview} /> : null}
 
               <RatingBar
                 titleId={title.id}
                 tmdbId={title.tmdb_id}
                 mediaType={title.media_type}
               />
-
-              {title.overview ? (
-                <ThemedText style={styles.overview}>
-                  {title.overview}
-                </ThemedText>
-              ) : null}
 
               {seasons.length > 0 && (
                 <View style={styles.seasons}>
@@ -285,220 +198,75 @@ export default function TitleDetailScreen() {
                     .sort((a, b) => a.season_number - b.season_number)
                     .map((s) => {
                       const stack = seasonLog.logged.get(String(s.season_number));
-                      const undo = () => seasonLog.undo(String(s.season_number));
                       return (
-                        <SwipeToLogRow
+                        <SeasonRow
                           key={s.id}
-                          longLog
-                          logLabel="Log season"
+                          season={s}
+                          watched={watched?.[s.season_number]}
+                          logged={
+                            stack && { times: stack.length, pending: !!stack.at(-1)!.pending }
+                          }
                           onLog={() => {
                             markTipDone('season-swipe');
                             logSeason(title.tmdb_id, s.season_number);
                           }}
-                          onUndo={stack ? undo : undefined}>
-                          <Pressable
-                            style={[
-                              styles.seasonRow,
-                              { backgroundColor: c.backgroundElement },
-                            ]}
-                            onPress={() =>
-                              router.push({
-                                pathname: '/season',
-                                params: {
-                                  tmdbId: String(title.tmdb_id),
-                                  seasonNumber: String(s.season_number),
-                                  name: s.name ?? `Season ${s.season_number}`,
-                                },
-                              })
-                            }
-                            accessibilityRole="button"
-                            // The swipe's two directions, on the focusable row
-                            // (ADR 0018) — a screen reader can't perform a pan.
-                            accessibilityActions={
-                              stack
-                                ? [
-                                    { name: 'log', label: 'Log season again' },
-                                    { name: 'undo', label: 'Undo last season log' },
-                                  ]
-                                : [{ name: 'log', label: 'Log season' }]
-                            }
-                            onAccessibilityAction={({ nativeEvent }) => {
-                              if (nativeEvent.actionName === 'log')
-                                logSeason(title.tmdb_id, s.season_number);
-                              else if (nativeEvent.actionName === 'undo') undo();
-                            }}>
-                            <ThemedText style={styles.seasonName}>
-                              {s.name ?? `Season ${s.season_number}`}
-                              {s.episode_count ? ` · ${s.episode_count} eps` : ''}
-                            </ThemedText>
-                            {stack && (
-                              // Its own Pressable: tapping the ✓ undoes the latest
-                              // log instead of opening the season. Dimmed until
-                              // that write lands; ×N once you've logged it twice.
-                              <Pressable
-                                style={[styles.logged, stack.at(-1)!.pending && styles.checkPending]}
-                                hitSlop={8}
-                                onPress={undo}
-                                accessibilityRole="button"
-                                accessibilityLabel={
-                                  stack.length > 1
-                                    ? `Logged ${stack.length} times. Undo the last one`
-                                    : 'Undo this season log'
-                                }
-                                accessibilityState={{ busy: stack.at(-1)!.pending }}>
-                                {stack.length > 1 && (
-                                  <ThemedText type="smallBold" themeColor="tint">
-                                    ×{stack.length}
-                                  </ThemedText>
-                                )}
-                                <View style={styles.check}>
-                                  <IconSymbol name="checkmark" size={16} tintColor={AccentText} />
-                                </View>
-                              </Pressable>
-                            )}
-                            <IconSymbol
-                              name="chevron.right"
-                              size={18}
-                              tintColor={c.textSecondary}
-                            />
-                          </Pressable>
-                        </SwipeToLogRow>
+                          onUndo={() => seasonLog.undo(String(s.season_number))}
+                          onOpen={() =>
+                            router.push({
+                              pathname: '/season',
+                              params: {
+                                tmdbId: String(title.tmdb_id),
+                                seasonNumber: String(s.season_number),
+                                name: s.name ?? `Season ${s.season_number}`,
+                                show: title.title,
+                              },
+                            })
+                          }
+                        />
                       );
                     })}
                 </View>
               )}
 
-              {ratingsQ.data && ratingsQ.data.reviews.length > 0 && (
-                <>
-                  <View style={[styles.divider, { backgroundColor: c.border }]} />
-                  <View style={styles.reviews}>
-                    <ThemedText type="subtitle">Community reviews</ThemedText>
-                    {ratingsQ.data.reviews.slice(0, 3).map((r) => (
-                      <ReviewRow key={r.userId} review={r} />
-                    ))}
-                    {/* Always there: the swipe left is a shortcut, not the only way in. */}
-                    <Pressable onPress={openReviews} hitSlop={12} accessibilityRole="button">
-                      <ThemedText type="smallBold" themeColor="tint">
-                        {ratingsQ.data.reviews.length > 3
-                          ? `See all ${ratingsQ.data.reviews.length} reviews ›`
-                          : 'Open reviews ›'}
+              {reviews.length > 0 && (
+                <View style={styles.reviews}>
+                  {/* Always a way in: the swipe left is only a shortcut. */}
+                  <Pressable
+                    onPress={openReviews}
+                    style={styles.reviewsHeader}
+                    accessibilityRole="button"
+                    accessibilityLabel="Reviews, see all">
+                    <ThemedText type="subtitle">Reviews</ThemedText>
+                    <View style={styles.seeAll}>
+                      <ThemedText type="label" themeColor="textSecondary">
+                        {reviews.length}
                       </ThemedText>
-                    </Pressable>
-                  </View>
-                </>
+                      <IconSymbol name="chevron.right" size={18} tintColor={c.tint} />
+                    </View>
+                  </Pressable>
+                  {reviews.slice(0, 3).map((r) => (
+                    <ReviewRow key={r.userId} review={r} />
+                  ))}
+                </View>
               )}
             </View>
           </>
         )}
-      </KeyboardAwareScrollView>
+      </Animated.ScrollView>
     </ThemedView>
     </SwipeNav>
   );
 }
 
-const POSTER_W = 110;
-/** The strip under the hero text where the still fades into the page. */
-const HERO_FADE = 56;
-const BACKDROP_HEIGHT = 320 + HERO_FADE;
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingBottom: Spacing.six },
-  backdropWrap: {
-    height: BACKDROP_HEIGHT,
-    justifyContent: 'flex-end',
-    backgroundColor: Hero.letterbox,
-  },
-  // The film-frame cue: a true-black letterbox bar across the top of the still.
-  letterboxTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 22,
-    backgroundColor: Hero.letterbox,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    gap: Spacing.three,
-    padding: Spacing.three,
-    paddingBottom: Spacing.three + HERO_FADE,
-    alignItems: 'flex-end',
-  },
-  poster: {
-    width: POSTER_W,
-    height: POSTER_W * 1.5,
-    borderRadius: 8,
-    backgroundColor: Hero.scrim,
-    borderWidth: 1,
-    borderColor: Hero.hairline,
-  },
-  headerText: { flex: 1, gap: Spacing.one, paddingBottom: Spacing.one },
-  eyebrow: {
-    fontFamily: Type.semibold,
-    fontSize: 12,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: Glow,
-  },
-  titleText: {
-    fontFamily: Type.display,
-    color: Hero.text,
-    fontSize: 30,
-    lineHeight: 34,
-    letterSpacing: -0.6,
-  },
-  metaText: {
-    fontFamily: Type.semibold,
-    fontSize: 12,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: Hero.textMuted,
-    textShadowColor: Hero.shadow,
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
-  pills: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.one },
-  pill: {
-    backgroundColor: Hero.pill,
-    borderWidth: 1,
-    borderColor: Hero.border,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  pillText: {
-    fontFamily: Type.semibold,
-    color: Hero.text,
-    fontSize: 11,
-    letterSpacing: 0.5,
-  },
-  pillWb: { borderColor: Glow },
-  pillWbText: { color: Glow },
-  body: { padding: Spacing.three, gap: Spacing.three },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: Spacing.one },
-  reviews: { gap: Spacing.two },
-  overview: { lineHeight: 22 },
+  body: { padding: Spacing.three, gap: Spacing.four },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  progressBar: { flex: 1 },
+  reviews: { gap: 12 },
+  reviewsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   seasons: { gap: Spacing.two, marginTop: Spacing.two },
-  seasonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.two,
-    gap: Spacing.two,
-  },
-  seasonName: { flex: 1 },
-  check: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: Accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logged: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  checkPending: { opacity: 0.55 },
   error: { marginTop: Spacing.six, textAlign: 'center' },
 });

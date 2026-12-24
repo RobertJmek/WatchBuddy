@@ -1,470 +1,398 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+} from 'react-native-reanimated';
 
+import { AmbientPage } from '@/components/ambient';
+import { BarButton } from '@/components/bottom-bar';
+import { ColumnChart } from '@/components/column-chart';
+import { EmptyState } from '@/components/empty-state';
+import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
+import { Progress } from '@/components/progress';
+import { SegmentedControl } from '@/components/segmented-control';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, Spacing, Type } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { getStats } from '@/lib/stats';
-import { keys } from '@/lib/keys';
+import { Spacing, Type } from '@/constants/theme';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth-context';
+import { plural, watchTime } from '@/lib/format';
+import { keys } from '@/lib/keys';
+import { openTitle } from '@/lib/navigation';
+import { getUserRatings } from '@/lib/ratings';
+import { getStats, type Stats } from '@/lib/stats';
 
-const ACTIVE = Accent;
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const rise = (step: number) => FadeInDown.duration(450).delay(step * 80).easing(EASE_OUT);
+const number = (n: number) => n.toLocaleString('en-US');
 
-function formatDuration(minutes: number) {
-  const days = Math.floor(minutes / 1440);
-  const hours = Math.floor((minutes % 1440) / 60);
-  // Two most-significant units, scaling up through weeks and months (30d).
-  if (days >= 30) {
-    const months = Math.floor(days / 30);
-    const weeks = Math.floor((days % 30) / 7);
-    return weeks > 0 ? `${months}mo ${weeks}w` : `${months}mo ${days % 30}d`;
+/**
+ * Your statistics: the time first, then the charts and habits, then the lists.
+ * Every number comes from the `get_stats` RPC (ADR 0010).
+ */
+export default function StatsScreen() {
+  const bottomGap = useBottomGap();
+  const router = useRouter();
+  const myId = useAuth().session?.user.id;
+  const { data: stats, isError, refetch } = useQuery({
+    queryKey: keys.stats(),
+    queryFn: () => getStats(),
+  });
+  const { data: rated, refetch: refetchRated } = useQuery({
+    queryKey: keys.ratingsBy(myId, 'ratings', 'highest', 10),
+    queryFn: () => getUserRatings(myId!, { sort: 'highest', limit: 10 }),
+    enabled: !!myId,
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      refetch();
+      if (myId) refetchRated();
+    }, [refetch, refetchRated, myId]),
+  );
+
+  const best = useMemo<PosterItem[]>(
+    () =>
+      (rated?.items ?? []).map((r) => ({ ...r.title, key: r.ratingId, score: r.value })),
+    [rated],
+  );
+  const openPoster = useCallback(
+    (item: PosterItem) =>
+      openTitle(router, { tmdbId: item.tmdb_id, mediaType: item.media_type, name: item.title }),
+    [router],
+  );
+
+  return (
+    <AmbientPage posterPath={best[0]?.poster_path} options={{ headerTitle: 'Statistics' }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: bottomGap }}>
+        {/* Scrolls away with the page: this screen has its own solid header. */}
+        <View style={styles.content}>
+          {stats ? (
+            stats.distinctTitles === 0 && stats.rating.count === 0 ? (
+              <EmptyState
+                icon="film"
+                title="No stats yet"
+                hint="Log a movie or an episode and your numbers show up here."
+              />
+            ) : (
+              <Numbers stats={stats} best={best} onOpen={openPoster} />
+            )
+          ) : isError ? (
+            <>
+              <ThemedText themeColor="textSecondary">
+                {"Couldn't load your statistics. Check your connection and try again."}
+              </ThemedText>
+              <BarButton title="Try again" secondary onPress={() => void refetch()} />
+            </>
+          ) : (
+            <>
+              <Skeleton style={styles.heroSkeleton} />
+              <Skeleton style={styles.chartSkeleton} />
+              <Skeleton style={styles.chartSkeleton} />
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </AmbientPage>
+  );
+}
+
+function Numbers({
+  stats,
+  best,
+  onOpen,
+}: {
+  stats: Stats;
+  best: PosterItem[];
+  onOpen: (item: PosterItem) => void;
+}) {
+  const { mediaSplit: split, patterns: p, rating } = stats;
+  const splitTotal = split.movies + split.tv;
+  const movieShare = Math.round((split.movies / Math.max(1, splitTotal)) * 100);
+  const facts: [value: string, label: string, spoken: string][] = [];
+  if (p.currentStreak > 0) {
+    const days = plural(p.currentStreak, 'day');
+    facts.push([days, 'Current streak', `Current streak: ${days}`]);
   }
-  if (days >= 7) return `${Math.floor(days / 7)}w ${days % 7}d`;
-  if (days > 0) return `${days}d ${hours}h`;
-  const mins = minutes % 60;
-  return `${hours}h ${mins}m`;
-}
+  if (p.longestStreak > 0) {
+    const days = plural(p.longestStreak, 'day');
+    facts.push([days, 'Longest streak', `Longest streak: ${days}`]);
+  }
+  if (p.busiestWeekday) {
+    facts.push([p.busiestWeekday, 'Busiest day', `Busiest day: ${p.busiestWeekday}`]);
+  }
+  if (p.busiestMonth) {
+    const { label, count } = p.busiestMonth;
+    facts.push([label, `Busiest month, ${number(count)}`, `Busiest month: ${label}, ${number(count)}`]);
+  }
+  if (p.biggestDay) {
+    const { label, count } = p.biggestDay;
+    facts.push([number(count), `Biggest day, ${label}`, `Biggest day: ${number(count)} on ${label}`]);
+  }
+  if (stats.mostRewatched) {
+    const { name, times } = stats.mostRewatched;
+    facts.push([name, `Most rewatched, ${times} times`, `Most rewatched: ${name}, ${times} times`]);
+  }
 
-function StatCard({ label, value }: { label: string; value: string }) {
-  const c = useTheme();
   return (
-    <ThemedView type="backgroundElement" style={styles.card}>
-      <ThemedText style={styles.cardValue}>{value}</ThemedText>
-      <ThemedText type="meta" style={[styles.cardLabel, { color: c.textSecondary }]}>
-        {label}
-      </ThemedText>
-    </ThemedView>
+    <>
+      <Hero stats={stats} />
+
+      {stats.monthly.some((m) => m.count > 0) && (
+        <Section title="Last 12 months" step={1}>
+          <ColumnChart
+            testID="chart-months"
+            columns={stats.monthly}
+            readout={(m) => [number(m.count), `${m.count === 1 ? 'watch' : 'watches'} in ${m.label}`]}
+          />
+        </Section>
+      )}
+
+      {facts.length > 0 && (
+        <Animated.View entering={rise(2)} style={styles.section}>
+          <ThemedText type="subtitle" accessibilityRole="header">
+            Habits
+          </ThemedText>
+          <View style={styles.tiles}>
+            {facts.map(([value, label, spoken]) => (
+              <ThemedView
+                key={label}
+                type="backgroundElement"
+                style={styles.tile}
+                accessible
+                accessibilityLabel={spoken}>
+                <ThemedText style={styles.tileValue} numberOfLines={2}>
+                  {value}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {label}
+                </ThemedText>
+              </ThemedView>
+            ))}
+          </View>
+        </Animated.View>
+      )}
+
+      {rating.count > 0 && (
+        <Section title="Ratings" step={3}>
+          <View
+            style={styles.average}
+            accessible
+            accessibilityLabel={`Average rating: ${rating.average?.toFixed(1)} from ${plural(rating.count, 'rating')}`}>
+            <ThemedText style={styles.averageValue}>{rating.average?.toFixed(1)}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              average of {plural(rating.count, 'rating')}
+            </ThemedText>
+          </View>
+          <ColumnChart
+            testID="chart-ratings"
+            columns={rating.distribution.slice(1).map((count, i) => ({ label: String(i + 1), count }))}
+            readout={(r) => [number(r.count), `${r.count === 1 ? 'title' : 'titles'} rated ${r.label}`]}
+          />
+        </Section>
+      )}
+
+      <PosterShelf title="Highest rated" items={best} onPressItem={onOpen} showCount={false} />
+
+      <Bars title="Top genres" rows={stats.topGenres.map((g) => [g.name, g.count])} />
+      <Bars
+        title="Average by genre"
+        max={10}
+        rows={stats.ratingByGenre.map((g) => [g.name, g.avg])}
+        format={(n) => n.toFixed(1)}
+      />
+
+      {splitTotal > 0 && (
+        <Section title="Movies and TV">
+          <View accessible accessibilityLabel={`Movies ${movieShare}%, TV ${100 - movieShare}%`}>
+            <Split movies={split.movies} tv={split.tv} movieShare={movieShare} />
+          </View>
+        </Section>
+      )}
+
+      <Ranking title="Top directors" rows={stats.topDirectors} />
+      <Ranking title="Top actors" rows={stats.topActors} />
+      <Bars title="Library by status" rows={stats.libraryStatus.map((s) => [s.label, s.count])} />
+      <Bars title="Top networks" rows={stats.topNetworks.map((n) => [n.name, n.count])} />
+      <Bars title="By decade" rows={stats.decades.map((d) => [d.label, d.count])} />
+      <Bars title="By language" rows={stats.languages.map((l) => [l.label, l.count])} />
+    </>
   );
 }
 
-function BarRow({
-  label,
-  value,
-  max,
-}: {
-  label: string;
-  value: number;
-  max: number;
-}) {
-  const c = useTheme();
-  const pct = max > 0 ? Math.max(0.03, value / max) : 0;
+/** The switch changes only these two lines; everything below is all time. */
+function Hero({ stats }: { stats: Stats }) {
+  const [range, setRange] = useState<'all' | 'year'>('all');
+  const { minutes, episodes, movies } =
+    range === 'year'
+      ? stats.thisYear
+      : {
+          minutes: stats.totalMinutes,
+          episodes: stats.totalEpisodeWatches,
+          movies: stats.totalMovieWatches,
+        };
+  const counts = [plural(episodes, 'episode'), plural(movies, 'movie')];
+  if (range === 'all') counts.push(plural(stats.distinctTitles, 'title'));
   return (
-    <View style={styles.barRow}>
-      <ThemedText type="small" style={styles.barLabel} numberOfLines={1}>
-        {label}
-      </ThemedText>
-      <View style={[styles.barTrack, { backgroundColor: c.backgroundSelected }]}>
-        <View style={[styles.barFill, { flex: pct }]} />
-        <View style={{ flex: 1 - pct }} />
-      </View>
-      <ThemedText type="small" style={styles.barValue} numberOfLines={1}>
-        {value}
-      </ThemedText>
-    </View>
-  );
-}
-
-function FactRow({
-  label,
-  value,
-  highlight,
-}: {
-  label: string;
-  value: string;
-  /** Personal highlight (streak, biggest day, most rewatched) — shown in amber. */
-  highlight?: boolean;
-}) {
-  const c = useTheme();
-  return (
-    <View style={styles.factRow}>
-      <ThemedText type="small">{label}</ThemedText>
-      <ThemedText
-        type="smallBold"
-        style={[styles.factValue, { color: highlight ? c.glow : c.tint }]}>
-        {value}
-      </ThemedText>
-    </View>
-  );
-}
-
-function PersonRow({
-  rank,
-  name,
-  count,
-}: {
-  rank: number;
-  name: string;
-  count: number;
-}) {
-  return (
-    <View style={styles.personRow}>
-      <ThemedText type="small" numberOfLines={1} style={styles.personName}>
-        {rank}. {name}
-      </ThemedText>
-      <ThemedText type="small" themeColor="tint" style={styles.personCount}>
-        {count}
-      </ThemedText>
-    </View>
+    <Animated.View entering={rise(0)} style={styles.hero}>
+      <Animated.View key={range} entering={FadeIn.duration(250)}>
+        <ThemedText
+          style={styles.heroValue}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}>
+          {watchTime(minutes)}
+        </ThemedText>
+        <ThemedText themeColor="textSecondary">{counts.join(', ')}</ThemedText>
+      </Animated.View>
+      <SegmentedControl
+        segments={[
+          { key: 'all', label: 'All time' },
+          { key: 'year', label: String(new Date().getFullYear()) },
+        ]}
+        value={range}
+        onChange={setRange}
+      />
+    </Animated.View>
   );
 }
 
 function Section({
   title,
+  step,
   children,
 }: {
   title: string;
-  children: React.ReactNode;
+  /** Its turn in the entrance; the sections further down are off screen anyway. */
+  step?: number;
+  children: ReactNode;
 }) {
   return (
-    <ThemedView type="backgroundElement" style={styles.section}>
-      <ThemedText type="meta" style={styles.sectionTitle}>
+    <Animated.View entering={step ? rise(step) : undefined} style={styles.section}>
+      <ThemedText type="subtitle" accessibilityRole="header">
         {title}
       </ThemedText>
-      {children}
-    </ThemedView>
+      <ThemedView type="backgroundElement" style={styles.card}>
+        {children}
+      </ThemedView>
+    </Animated.View>
   );
 }
 
-export default function StatsScreen() {
-  const bottomGap = useBottomGap();
-  const c = useTheme();
-  const {
-    data: stats,
-    isLoading: loading,
-    refetch,
-  } = useQuery({ queryKey: keys.stats(), queryFn: () => getStats() });
-
-  useFocusEffect(
-    useCallback(() => {
-      refetch();
-    }, [refetch]),
-  );
-
-  if (loading) {
-    return (
-      <ThemedView style={styles.container}>
-        <Stack.Screen options={{ headerShown: true, headerTitle: 'Statistics' }} />
-        <View style={{ padding: Spacing.three, gap: Spacing.two }}>
-          <Skeleton style={{ height: 160, borderRadius: 12 }} />
-          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-            <Skeleton style={{ flex: 1, height: 110, borderRadius: 12 }} />
-            <Skeleton style={{ flex: 1, height: 110, borderRadius: 12 }} />
-            <Skeleton style={{ flex: 1, height: 110, borderRadius: 12 }} />
-          </View>
-          <Skeleton style={{ height: 90, borderRadius: 12 }} />
-        </View>
-      </ThemedView>
-    );
-  }
-  if (!stats) return null;
-
-  const monthMax = Math.max(1, ...stats.monthly.map((m) => m.count));
-  const genreMax = Math.max(1, ...stats.topGenres.map((g) => g.count));
-  const decadeMax = Math.max(1, ...stats.decades.map((d) => d.count));
-  const langMax = Math.max(1, ...stats.languages.map((l) => l.count));
-  const ratingMax = Math.max(1, ...stats.rating.distribution);
-
+function Bars({
+  title,
+  rows,
+  max = Math.max(1, ...rows.map(([, value]) => value)),
+  format = number,
+}: {
+  title: string;
+  rows: [label: string, value: number][];
+  max?: number;
+  format?: (n: number) => string;
+}) {
+  if (rows.length === 0) return null;
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, headerTitle: 'Statistics' }} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
-          <ThemedView type="backgroundElement" style={styles.hero}>
-            <ThemedText style={styles.heroValue}>
-              {formatDuration(stats.totalMinutes)}
+    <Section title={title}>
+      {rows.map(([label, value], i) => (
+        <View key={label} style={styles.bar} accessible accessibilityLabel={`${label}, ${format(value)}`}>
+          <View style={styles.line}>
+            <ThemedText type="small" numberOfLines={1} style={styles.grow}>
+              {label}
             </ThemedText>
-            <View style={[styles.heroRule, { backgroundColor: c.glow }]} />
-            <ThemedText type="meta" style={[styles.heroLabel, { color: c.textSecondary }]}>
-              Total watched
-            </ThemedText>
-          </ThemedView>
-
-          <View style={styles.cards}>
-            <StatCard label="Titles" value={String(stats.distinctTitles)} />
-            <StatCard label="Movie watches" value={String(stats.totalMovieWatches)} />
-            <StatCard label="Episodes" value={String(stats.totalEpisodeWatches)} />
+            <ThemedText type="smallBold">{format(value)}</ThemedText>
           </View>
+          <Progress share={value / max} delay={i * 40} />
+        </View>
+      ))}
+    </Section>
+  );
+}
 
-        <Section title={`${new Date().getFullYear()} so far`}>
-          <ThemedText>
-            {formatDuration(stats.thisYear.minutes)} · {stats.thisYear.movies}{' '}
-            movies · {stats.thisYear.episodes} episodes
+function Split({ movies, tv, movieShare }: { movies: number; tv: number; movieShare: number }) {
+  const c = useTheme();
+  // The light theme's `glow` is too close to its teal to tell two parts apart.
+  const amber = useColorScheme() === 'dark' ? c.glow : '#B45309';
+  const parts = [
+    { name: 'Movies', n: movies, share: movieShare, color: amber },
+    { name: 'TV', n: tv, share: 100 - movieShare, color: c.tint },
+  ];
+  return (
+    <View style={styles.split}>
+      <View style={styles.splitBar}>
+        {parts.map((x) =>
+          x.n > 0 ? (
+            <View key={x.name} style={[styles.part, { flex: x.n, backgroundColor: x.color }]} />
+          ) : null,
+        )}
+      </View>
+      <View style={styles.line}>
+        {parts.map((x) => (
+          <View key={x.name} style={styles.legend}>
+            <View style={[styles.dot, { backgroundColor: x.color }]} />
+            <ThemedText type="small">{x.name}</ThemedText>
+            <ThemedText type="smallBold">{x.share}%</ThemedText>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function Ranking({ title, rows }: { title: string; rows: { name: string; count: number }[] }) {
+  const c = useTheme();
+  if (rows.length === 0) return null;
+  return (
+    <Section title={title}>
+      {rows.map((r, i) => (
+        <View key={r.name} style={styles.line} accessible accessibilityLabel={`${r.name}, ${r.count}`}>
+          <ThemedText type="smallBold" style={[styles.rank, { color: c.textSecondary }]}>
+            {i + 1}
           </ThemedText>
-        </Section>
-
-        {stats.patterns && (
-          <Section title="Patterns">
-            {stats.patterns.currentStreak > 0 && (
-              <FactRow label="Current streak" value={`${stats.patterns.currentStreak} days`} highlight />
-            )}
-            {stats.patterns.longestStreak > 0 && (
-              <FactRow label="Longest streak" value={`${stats.patterns.longestStreak} days`} highlight />
-            )}
-            {stats.patterns.busiestWeekday && (
-              <FactRow label="Busiest day" value={stats.patterns.busiestWeekday} highlight />
-            )}
-            {stats.patterns.biggestDay && (
-              <FactRow
-                label="Biggest day"
-                value={`${stats.patterns.biggestDay.label} · ${stats.patterns.biggestDay.count}`}
-                highlight
-              />
-            )}
-            {stats.patterns.busiestMonth && (
-              <FactRow
-                label="Busiest month"
-                value={`${stats.patterns.busiestMonth.label} · ${stats.patterns.busiestMonth.count}`}
-                highlight
-              />
-            )}
-          </Section>
-        )}
-
-        <Section title="Last 12 months">
-          <View style={styles.monthChart}>
-            {stats.monthly.map((m, i) => (
-              <View key={i} style={styles.monthCol}>
-                <View style={styles.monthBarTrack}>
-                  <View
-                    style={[
-                      styles.monthBar,
-                      { height: `${(m.count / monthMax) * 100}%` },
-                    ]}
-                  />
-                </View>
-                <ThemedText type="small" style={styles.monthLabel}>
-                  {m.label}
-                </ThemedText>
-              </View>
-            ))}
-          </View>
-        </Section>
-
-        <Section title="Ratings">
-          {stats.rating.count > 0 ? (
-            <>
-              <ThemedText>
-                Average {stats.rating.average?.toFixed(1)} · {stats.rating.count}{' '}
-                rated
-              </ThemedText>
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <BarRow
-                  key={n}
-                  label={String(n)}
-                  value={stats.rating.distribution[n]}
-                  max={ratingMax}
-                />
-              ))}
-            </>
-          ) : (
-            <ThemedText type="small">No ratings yet.</ThemedText>
-          )}
-        </Section>
-
-        {stats.topGenres.length > 0 && (
-          <Section title="Top genres">
-            {stats.topGenres.map((g) => (
-              <BarRow key={g.name} label={g.name} value={g.count} max={genreMax} />
-            ))}
-          </Section>
-        )}
-
-        {(stats.topDirectors?.length ?? 0) > 0 && (
-          <Section title="Top directors">
-            {stats.topDirectors.map((p, i) => (
-              <PersonRow key={p.name} rank={i + 1} name={p.name} count={p.count} />
-            ))}
-          </Section>
-        )}
-
-        {(stats.topActors?.length ?? 0) > 0 && (
-          <Section title="Top actors">
-            {stats.topActors.map((p, i) => (
-              <PersonRow key={p.name} rank={i + 1} name={p.name} count={p.count} />
-            ))}
-          </Section>
-        )}
-
-        {((stats.ratingByGenre?.length ?? 0) > 0 ||
-          (stats.topRated?.length ?? 0) > 0 ||
-          stats.mostRewatched) && (
-          <Section title="Taste insights">
-            {stats.mostRewatched && (
-              <FactRow
-                label="Most rewatched"
-                value={`${stats.mostRewatched.name} ·×${stats.mostRewatched.times}`}
-                highlight
-              />
-            )}
-            {(stats.ratingByGenre?.length ?? 0) > 0 && (
-              <>
-                <ThemedText type="smallBold" style={styles.subhead}>
-                  Average rating by genre
-                </ThemedText>
-                {stats.ratingByGenre.map((g) => (
-                  <FactRow key={g.name} label={g.name} value={g.avg.toFixed(1)} />
-                ))}
-              </>
-            )}
-            {(stats.topRated?.length ?? 0) > 0 && (
-              <>
-                <ThemedText type="smallBold" style={styles.subhead}>
-                  Highest rated
-                </ThemedText>
-                {stats.topRated.map((t, i) => (
-                  <PersonRow key={`${t.name}-${i}`} rank={i + 1} name={t.name} count={t.value} />
-                ))}
-              </>
-            )}
-          </Section>
-        )}
-
-        {(() => {
-          const ms = stats.mediaSplit;
-          const total = ms ? ms.movies + ms.tv : 0;
-          const hasLib = (stats.libraryStatus?.length ?? 0) > 0;
-          const hasNet = (stats.topNetworks?.length ?? 0) > 0;
-          if (total === 0 && !hasLib && !hasNet) return null;
-          const netMax = Math.max(1, ...(stats.topNetworks ?? []).map((n) => n.count));
-          return (
-            <Section title="Library & networks">
-              {total > 0 && (
-                <FactRow
-                  label="Movies vs TV"
-                  value={`${Math.round((ms.movies / total) * 100)}% · ${Math.round(
-                    (ms.tv / total) * 100,
-                  )}%`}
-                />
-              )}
-              {hasLib && (
-                <>
-                  <ThemedText type="smallBold" style={styles.subhead}>
-                    By status
-                  </ThemedText>
-                  {stats.libraryStatus.map((s) => (
-                    <FactRow key={s.label} label={s.label} value={String(s.count)} />
-                  ))}
-                </>
-              )}
-              {hasNet && (
-                <>
-                  <ThemedText type="smallBold" style={styles.subhead}>
-                    Top networks
-                  </ThemedText>
-                  {stats.topNetworks.map((n) => (
-                    <BarRow key={n.name} label={n.name} value={n.count} max={netMax} />
-                  ))}
-                </>
-              )}
-            </Section>
-          );
-        })()}
-
-        {stats.decades.length > 0 && (
-          <Section title="By decade">
-            {stats.decades.map((d) => (
-              <BarRow key={d.label} label={d.label} value={d.count} max={decadeMax} />
-            ))}
-          </Section>
-        )}
-
-        {stats.languages.length > 0 && (
-          <Section title="By language">
-            {stats.languages.map((l) => (
-              <BarRow key={l.label} label={l.label} value={l.count} max={langMax} />
-            ))}
-          </Section>
-        )}
-      </ScrollView>
-    </ThemedView>
+          <ThemedText type="label" numberOfLines={1} style={styles.grow}>
+            {r.name}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {plural(r.count, 'title')}
+          </ThemedText>
+        </View>
+      ))}
+    </Section>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: Spacing.three, gap: Spacing.three },
-  hero: {
-    borderRadius: Spacing.three,
-    paddingVertical: Spacing.five,
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  heroValue: { fontFamily: Type.display, fontSize: 52, lineHeight: 58, letterSpacing: -1.5 },
-  heroRule: { width: 32, height: 2, borderRadius: 1 },
-  heroLabel: {},
-  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  card: {
+  content: { padding: Spacing.three, gap: Spacing.five },
+  heroSkeleton: { height: 130, borderRadius: 24 },
+  chartSkeleton: { height: 220, borderRadius: 24 },
+  hero: { gap: Spacing.three },
+  heroValue: { fontFamily: Type.display, fontSize: 64, lineHeight: 72, letterSpacing: -2 },
+  section: { gap: 12 },
+  card: { borderRadius: 24, padding: Spacing.three, gap: Spacing.three },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  tile: {
     flexGrow: 1,
-    flexBasis: '30%',
+    flexBasis: '45%',
+    borderRadius: 24,
     padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.one,
-    alignItems: 'center',
   },
-  cardValue: { fontFamily: Type.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
-  cardLabel: { textAlign: 'center' },
-  section: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  sectionTitle: {
-    opacity: 0.55,
-    marginBottom: Spacing.half,
-  },
-  barRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  barLabel: { width: 70 },
-  barTrack: {
-    flex: 1,
-    height: 10,
-    flexDirection: 'row',
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
-  barFill: { backgroundColor: ACTIVE, borderRadius: 5 },
-  barValue: { minWidth: 40, textAlign: 'right' },
-  personRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  personName: { flex: 1 },
-  personCount: { fontWeight: '700' },
-  factRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  // Shrinks and wraps (right-aligned) so a long title can't push past the
-  // card; wrapping rather than an ellipsis keeps a trailing "·×N" visible.
-  factValue: { flexShrink: 1, textAlign: 'right' },
-  subhead: {
-    marginTop: Spacing.two,
-    marginBottom: Spacing.half,
-    opacity: 0.5,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  monthChart: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: Spacing.one,
-    height: 120,
-  },
-  monthCol: { flex: 1, alignItems: 'center', gap: Spacing.half },
-  monthBarTrack: { flex: 1, width: '70%', justifyContent: 'flex-end' },
-  monthBar: { width: '100%', backgroundColor: ACTIVE, borderRadius: 3, minHeight: 2 },
-  monthLabel: { fontSize: 9, opacity: 0.7 },
+  tileValue: { fontFamily: Type.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.4 },
+  average: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
+  averageValue: { fontFamily: Type.display, fontSize: 44, lineHeight: 50, letterSpacing: -1 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  grow: { flex: 1 },
+  bar: { gap: Spacing.one },
+  rank: { width: 20 },
+  split: { gap: 12 },
+  splitBar: { flexDirection: 'row', gap: 2, height: 16, borderRadius: 8, overflow: 'hidden' },
+  part: { height: 16 },
+  legend: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  dot: { width: 10, height: 10, borderRadius: 5 },
 });

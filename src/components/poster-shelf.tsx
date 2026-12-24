@@ -75,6 +75,7 @@ export const PosterShelf = memo(function PosterShelf({
   onPressHeader,
   showCount = true,
   count,
+  side = Spacing.three,
 }: {
   title: string;
   items: PosterItem[];
@@ -89,6 +90,8 @@ export const PosterShelf = memo(function PosterShelf({
   showCount?: boolean;
   /** The header's count when the shelf holds only a preview of a longer list. */
   count?: number;
+  /** The page's side padding: the posters scroll through it to the screen's edge. */
+  side?: number;
 }) {
   const c = useTheme();
   const queryClient = useQueryClient();
@@ -145,7 +148,8 @@ export const PosterShelf = memo(function PosterShelf({
         horizontal
         keyExtractor={(i) => i.key}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
+        style={{ marginHorizontal: -side }}
+        contentContainerStyle={[styles.row, { paddingHorizontal: side }]}
         renderItem={renderItem}
       />
     </Animated.View>
@@ -162,12 +166,12 @@ const styles = StyleSheet.create({
   headerLabel: {},
   pressed: { opacity: 0.6 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  row: { gap: Spacing.two, paddingRight: Spacing.three },
+  row: { gap: Spacing.two },
   card: { width: 110 },
   cardPoster: {
     width: 110,
     height: 165,
-    borderRadius: 8,
+    borderRadius: 14,
     backgroundColor: PlaceholderBg,
     // a thin dark frame reads as a film plate on both themes
     borderWidth: 1,

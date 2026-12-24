@@ -13,6 +13,7 @@ import { FeedRow } from '@/components/feed-row';
 import { SwipeToDismissRow } from '@/components/swipe-to-dismiss-row';
 import { Spacing } from '@/constants/theme';
 import { usePendingUndos } from '@/hooks/use-pending-undos';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { type FeedItem } from '@/lib/feed';
 import { useFeedDismissals } from '@/lib/feed-dismissals';
 import { hapticSuccess, hapticUndo } from '@/lib/haptics';
@@ -53,6 +54,7 @@ export function ActivityList({
   visible: boolean;
 }) {
   const router = useRouter();
+  const barSpace = useTabBarSpace();
   const { dismissed, dismiss, restore } = useFeedDismissals();
   const { undos, offer, forget } = usePendingUndos(feedKey);
   const shown = items.filter((item) => !dismissed.has(item.key));
@@ -85,7 +87,7 @@ export function ActivityList({
             </SwipeToDismissRow>
           )
         }
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
         showsVerticalScrollIndicator={false}
         onEndReachedThreshold={0.5}
         onEndReached={onEndReached}

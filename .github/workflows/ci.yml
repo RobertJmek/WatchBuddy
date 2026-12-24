@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   check:
-    name: typecheck + lint + knip
+    name: typecheck + lint + knip + tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +37,8 @@ jobs:
       - run: npm run typecheck
 
       - run: npm run lint:ci
+
+      - run: npm test
 
       # Unused files, exports and dependencies. Keeps dead code from creeping back.
       - run: npm run knip

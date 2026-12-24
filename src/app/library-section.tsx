@@ -1,13 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  FlatList,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { FilterChips } from '@/components/filter-chips';
 import { IconSymbol } from '@/components/icon-symbol';
 import { LibraryFilterSheet } from '@/components/library-filter-sheet';
@@ -15,17 +11,12 @@ import { GridPoster } from '@/components/grid-poster';
 import { Pressable } from '@/components/pressable';
 import { GridSkeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getGenres } from '@/lib/genres';
 import { keys } from '@/lib/keys';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
-import {
-  getLibrary,
-  type LibraryStatus,
-  type MyLibraryEntry,
-} from '@/lib/library';
+import { getLibrary, type LibraryStatus, type MyLibraryEntry } from '@/lib/library';
 import {
   applyFilter,
   EMPTY_FILTER,
@@ -86,14 +77,8 @@ export default function LibrarySectionScreen() {
   );
   const items = useMemo(() => applyFilter(inSection, filter), [inSection, filter]);
 
-  const genreNames = useMemo(
-    () => new Map(genres.map((g) => [g.id, g.name])),
-    [genres],
-  );
-  const genreChoices = useMemo(
-    () => genreOptions(entries, genres),
-    [entries, genres],
-  );
+  const genreNames = useMemo(() => new Map(genres.map((g) => [g.id, g.name])), [genres]);
+  const genreChoices = useMemo(() => genreOptions(entries, genres), [entries, genres]);
   const yearDomain = useMemo(() => yearBounds(entries), [entries]);
 
   const renderItem = useCallback(
@@ -110,28 +95,25 @@ export default function LibrarySectionScreen() {
   );
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: label ?? 'Library',
-          headerRight: () => (
-            <Pressable
-              onPress={() => setFilterOpen(true)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={filtered ? 'Filters, active' : 'Filters'}
-              accessibilityState={{ selected: filtered }}>
-              <IconSymbol
-                name="line.3.horizontal.decrease"
-                size={22}
-                tintColor={filtered ? c.tint : c.textSecondary}
-              />
-            </Pressable>
-          ),
-        }}
-      />
-
+    <AmbientPage
+      posterPath={items[0]?.title?.poster_path}
+      options={{
+        title: label ?? 'Library',
+        headerRight: () => (
+          <Pressable
+            onPress={() => setFilterOpen(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={filtered ? 'Filters, active' : 'Filters'}
+            accessibilityState={{ selected: filtered }}>
+            <IconSymbol
+              name="line.3.horizontal.decrease"
+              size={22}
+              tintColor={filtered ? c.tint : c.textSecondary}
+            />
+          </Pressable>
+        ),
+      }}>
       <LibraryFilterSheet
         visible={filterOpen}
         onClose={() => setFilterOpen(false)}
@@ -190,12 +172,11 @@ export default function LibrarySectionScreen() {
           renderItem={renderItem}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   list: { padding: PAD, gap: GAP },
   col: { gap: GAP },
   chipHeader: { paddingBottom: Spacing.two },

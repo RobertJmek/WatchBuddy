@@ -112,8 +112,8 @@ const styles = StyleSheet.create({
   top: { alignItems: 'flex-end', paddingHorizontal: Spacing.four },
   content: { flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.five },
   samples: { gap: 12 },
-  card: { flexDirection: 'row', gap: 12, padding: 12, borderRadius: 16 },
-  icon: { width: 36, height: 36, borderRadius: 8 },
+  card: { flexDirection: 'row', gap: 12, padding: Spacing.three, borderRadius: 24 },
+  icon: { width: 40, height: 40, borderRadius: 10 },
   cardText: { flex: 1, gap: 2 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between' },
 });

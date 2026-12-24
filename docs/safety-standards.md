@@ -19,8 +19,8 @@ Google Play Child Safety Standards policy.
 
 ## Reporting and blocking
 
-- **In the app:** every review, reply and profile has a **⋯** menu with
-  **Report**. Choose a reason (spam, harassment, spoilers or other). A
+- **In the app:** hold a review or a reply, or tap **⋯** on a profile, and
+  choose **Report** (older versions have the **⋯** on reviews too). Choose a reason (spam, harassment, spoilers or other). A
   reported review or reply is hidden from you immediately while we review it;
   to stop seeing a reported profile, block it as well. Reports are
   reviewed promptly and acted on, typically within 48 hours.

@@ -3,7 +3,15 @@ import { requireOptionalNativeModule } from 'expo';
 import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { createRef, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  Keyboard,
+  Platform,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   interpolate,
@@ -15,7 +23,8 @@ import Animated, {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { IconSymbol, type IconName } from '@/components/icon-symbol';
+import type { MenuAction } from '@/components/action-menu';
+import { IconSymbol } from '@/components/icon-symbol';
 import { ThemedText } from '@/components/themed-text';
 import { seriesPassesOptions, type Passes } from '@/components/tv-watch-bar';
 import { Accent, AccentText, PlaceholderBg, Spacing } from '@/constants/theme';
@@ -28,7 +37,7 @@ import {
   hapticTick,
   hapticToggle,
 } from '@/lib/haptics';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { markTipDone } from '@/lib/onboarding';
 import {
   getFavorite,
@@ -66,8 +75,6 @@ const MENU_H = ROW_H * ROWS + MENU_PAD * 2;
 const STATUS_TOP = MENU_H + BLOCK_GAP;
 const STATUS_BLOCK_H = STATUS_H + MENU_PAD * 2;
 const CELL_W = (MENU_W - MENU_PAD * 2) / STATUSES.length;
-/** Poster, menu and status row, stacked. */
-const STACK_H = POSTER_H + GAP + STATUS_TOP + STATUS_H + MENU_PAD * 2;
 /**
  * A binary built before expo-blur was added has no blur view, and rendering
  * one there is a red screen. Those builds get a plain dim instead.
@@ -113,19 +120,20 @@ type Options = {
  * before the statuses (and count it in `ROWS`): the menu sizes itself and
  * hit-tests from the list. The status cells come last and carry no icon.
  */
-type Action = {
-  key: string;
-  icon?: IconName;
-  label: string;
+type Action = MenuAction & {
   /** Small text at the row's far end (how often the title was watched). */
   detail?: string;
   /** A status cell: this is the title's status right now. */
   current?: boolean;
-  run: () => void;
 };
 
+/** What the finger is on: a title, or a card that brings its own choices. */
+type Held =
+  | { title: HeldTitle; options: Options }
+  | { title?: undefined; actions: MenuAction[]; preview: ReactNode };
+
 type Host = {
-  open: (title: HeldTitle, options: Options, source: Rect) => void;
+  open: (held: Held, source: Rect) => void;
   move: (x: number, y: number) => void;
   /** The finger left the screen: choose the lit row, or settle back. */
   end: () => void;
@@ -149,16 +157,12 @@ export function setRowDragging(value: boolean) {
   rowDragging = value;
 }
 
-function holdStart(
-  box: View | null,
-  title: HeldTitle,
-  options: Options,
-  x: number,
-  y: number,
-) {
-  if (rowDragging) return;
+function holdStart(box: View | null, held: Held, x: number, y: number) {
+  if (rowDragging || (!held.title && held.actions.length === 0)) return;
+  // The menu is laid out on the whole screen; an open keyboard would cover it.
+  Keyboard.dismiss();
   box?.measureInWindow((_x, _y, width, height) =>
-    host?.open(title, options, { x, y, width, height }),
+    host?.open(held, { x, y, width, height }),
   );
 }
 function holdMove(x: number, y: number) {
@@ -181,6 +185,31 @@ export function TitleHold({
   onLog,
   children,
 }: { title: HeldTitle; children: ReactNode } & Options) {
+  return <Hold held={{ title, options: { onLog } }}>{children}</Hold>;
+}
+
+/**
+ * The same hold for a card with its own choices (a review, a reply): the card
+ * itself lifts. A screen reader can't hold and slide, so the card's Pressable
+ * also takes `a11yActions(actions)`.
+ */
+export function CardHold({
+  actions,
+  children,
+}: {
+  actions: MenuAction[];
+  children: ReactNode;
+}) {
+  return <Hold held={{ actions, preview: children }}>{children}</Hold>;
+}
+
+export const a11yActions = (actions: MenuAction[]) => ({
+  accessibilityActions: actions.map(({ label }) => ({ name: label, label })),
+  onAccessibilityAction: (e: AccessibilityActionEvent) =>
+    actions.find((a) => a.label === e.nativeEvent.actionName)?.run(),
+});
+
+function Hold({ held, children }: { held: Held; children: ReactNode }) {
   const box = useRef<View>(null);
 
   // Rebuilt each render (the compiler memoizes it while the props hold still);
@@ -189,15 +218,14 @@ export function TitleHold({
      in a gesture callback, never while rendering. */
   const gesture = Gesture.Pan()
     .runOnJS(true)
+    .withTestId('hold')
     .activateAfterLongPress(HOLD_MS)
     // Only the hold may activate this pan. Without a distance criterion, iOS
     // lets the underlying UIPanGestureRecognizer begin on its own after ~10pt,
     // which took the drag from a swipe row around the poster and could open the
     // menu at the end of a slow drag (#148).
     .minDistance(Number.MAX_SAFE_INTEGER)
-    .onStart((e) =>
-      holdStart(box.current, title, { onLog }, e.absoluteX - e.x, e.absoluteY - e.y),
-    )
+    .onStart((e) => holdStart(box.current, held, e.absoluteX - e.x, e.absoluteY - e.y))
     .onUpdate((e) => holdMove(e.absoluteX, e.absoluteY))
     // Ended or cancelled, the finger is gone either way.
     .onFinalize(() => holdEnd());
@@ -223,12 +251,15 @@ export function TitleMenuPage({ children }: { children: ReactNode }) {
 }
 
 /** Everything the open menu is made of, laid out once when the hold fires. */
-type Open = {
-  title: HeldTitle;
-  options: Options;
+type Open = Held & {
+  /** What lifts: the poster, or the card at its own size. */
+  size: { width: number; height: number };
+  /** Rows in the first block, and the height of the whole menu. */
+  rows: number;
+  menuHeight: number;
   /** Where the lift starts from: the poster the finger is on. */
   from: Rect;
-  poster: { left: number; top: number };
+  lifted: { left: number; top: number };
   /**
    * `above`: the menu sits over the poster and reads bottom-up, so its first
    * row is still the one nearest the poster and the finger.
@@ -250,10 +281,10 @@ function useActions(open: Open | null): Action[] {
     enabled: false,
   });
   const titleQ = useQuery({
-    ...titleQueryOptions(open?.title.tmdbId ?? 0, open?.title.mediaType ?? 'movie'),
-    enabled: !!open,
+    ...titleQueryOptions(open?.title?.tmdbId ?? 0, open?.title?.mediaType ?? 'movie'),
+    enabled: !!open?.title,
   });
-  const titleId = open ? titleQ.data?.title.id : undefined;
+  const titleId = open?.title ? titleQ.data?.title.id : undefined;
   const favQ = useQuery({
     queryKey: keys.favorite(titleId ?? ''),
     queryFn: () => getFavorite(titleId!),
@@ -264,7 +295,7 @@ function useActions(open: Open | null): Action[] {
     queryFn: () => getLibraryStatus(titleId!),
     enabled: !!titleId,
   });
-  const isMovie = open?.title.mediaType === 'movie';
+  const isMovie = open?.title?.mediaType === 'movie';
   // The movie watch bar's own query, so a log from either shows in both.
   const watchesQ = useQuery({
     queryKey: keys.movieWatches(titleId ?? ''),
@@ -274,17 +305,17 @@ function useActions(open: Open | null): Action[] {
   const passesQ = useQuery({
     ...seriesPassesOptions(
       titleId ?? '',
-      open?.title.tmdbId ?? 0,
+      open?.title?.tmdbId ?? 0,
       titleQ.data?.seasons ?? [],
     ),
     enabled: !!titleId && !isMovie && (titleQ.data?.seasons.length ?? 0) > 0,
   });
   const router = useRouter();
   if (!open) return [];
+  if (!open.title) return open.actions;
+  const { title: held, options } = open;
   const mine = libraryQ.data?.find(
-    (e) =>
-      e.title?.tmdb_id === open.title.tmdbId &&
-      e.title.media_type === open.title.mediaType,
+    (e) => e.title?.tmdb_id === held.tmdbId && e.title.media_type === held.mediaType,
   );
   // No list on the device yet: unknown until the queries answer.
   const local = libraryQ.data
@@ -295,7 +326,7 @@ function useActions(open: Open | null): Action[] {
   const status = statusQ.data !== undefined ? statusQ.data : local?.status;
   const watched = isMovie ? watchesQ.data?.length : passesQ.data?.passes;
 
-  const { tmdbId, mediaType, name } = open.title;
+  const { tmdbId, mediaType, name } = held;
   /**
    * Puts the title in `next` (null takes it out of the Library), optimistically.
    * Completed means watched (ADR 0024), as on the title page.
@@ -331,12 +362,10 @@ function useActions(open: Open | null): Action[] {
     })().catch(hapticFailure);
   };
   const refresh = (id: string) => {
+    void invalidateWatches(queryClient);
     for (const queryKey of [
-      keys.diary(),
-      keys.stats(),
       keys.library(),
       keys.libraryStatus(id),
-      keys.seriesPasses(id),
       keys.movieWatches(id),
     ]) {
       queryClient.invalidateQueries({ queryKey });
@@ -345,7 +374,6 @@ function useActions(open: Open | null): Action[] {
 
   return [
     {
-      key: 'log',
       icon: 'plus',
       label: mediaType === 'tv' ? 'Log whole series' : 'Log watch',
       detail: watched ? `×${watched}` : undefined,
@@ -354,8 +382,8 @@ function useActions(open: Open | null): Action[] {
         // A whole series takes seconds to write. Everything on screen that
         // the log changes moves now; the refetch that follows replaces it
         // with the truth, which on a failure is the state before.
-        const { posterPath } = open.title;
-        const viaScreen = !!open.options.onLog;
+        const { posterPath } = held;
+        const viaScreen = !!options.onLog;
         queryClient
           .fetchQuery(titleQueryOptions(tmdbId, mediaType))
           .then(({ title }) => {
@@ -404,7 +432,7 @@ function useActions(open: Open | null): Action[] {
               );
           })
           .catch(() => {});
-        if (open.options.onLog) return open.options.onLog();
+        if (options.onLog) return options.onLog();
         logTitleWatch(tmdbId, mediaType).then(
           (rows) => refresh(rows.titleId),
           () => {
@@ -415,7 +443,6 @@ function useActions(open: Open | null): Action[] {
       },
     },
     {
-      key: 'favorite',
       icon: 'heart',
       // Never a third, neutral label that turns into one of these: unknown
       // reads as not favorited, which is what almost every held title is.
@@ -443,20 +470,17 @@ function useActions(open: Open | null): Action[] {
       },
     },
     {
-      key: 'watchlist',
       icon: 'bookmark',
       label: status === 'watchlist' ? 'Remove from Watchlist' : 'Add to Watchlist',
       // Only a title that is on the Watchlist leaves it; any other status moves.
       run: () => setStatus((was) => (was === 'watchlist' ? null : 'watchlist')),
     },
     {
-      key: 'rate',
       icon: 'star',
       label: 'Rate',
       run: () => openTitle(router, { tmdbId, mediaType, name }),
     },
     {
-      key: 'share',
       icon: 'square.and.arrow.up',
       label: 'Share',
       run: () => {
@@ -466,7 +490,6 @@ function useActions(open: Open | null): Action[] {
       },
     },
     ...STATUSES.map(({ value, label }): Action => ({
-      key: value,
       label,
       current: status === value,
       run: () => setStatus(() => value),
@@ -503,12 +526,27 @@ export function TitleMenuHost() {
     let armed = false;
 
     host = {
-      open(title, options, source) {
+      open(held, source) {
         clearTimeout(closing);
         const { width: w, height: h, insets: i } = live.current;
         // A row is wider than tall; its poster is the thumb at its left edge.
-        const from: Rect =
-          source.width > source.height
+        const lo = i.top + EDGE;
+        const hi = h - i.bottom - EDGE;
+        const rows = held.title ? ROWS : held.actions.length;
+        const menuHeight = held.title
+          ? STATUS_TOP + STATUS_BLOCK_H
+          : ROW_H * rows + MENU_PAD * 2;
+        // A long review shows as much of itself as fits over its menu.
+        const size = held.title
+          ? { width: POSTER_W, height: POSTER_H }
+          : {
+              width: source.width,
+              height: Math.min(source.height, hi - lo - GAP - menuHeight),
+            };
+        const stack = size.height + GAP + menuHeight;
+        const from: Rect = !held.title
+          ? { ...source, height: size.height }
+          : source.width > source.height
             ? {
                 x: source.x + Spacing.two,
                 y: source.y + Spacing.two,
@@ -517,39 +555,45 @@ export function TitleMenuHost() {
               }
             : source;
         const left = clamp(
-          from.x + from.width / 2 - POSTER_W / 2,
+          from.x + from.width / 2 - size.width / 2,
           EDGE,
-          w - EDGE - POSTER_W,
+          w - EDGE - size.width,
         );
         // The poster lifts where it is. The menu goes under it, or over it when
         // the title sits low; only when neither fits does the poster give way,
         // by the smaller of the two moves.
-        const lo = i.top + EDGE;
-        const hi = h - i.bottom - EDGE;
-        const want = clamp(from.y + from.height / 2 - POSTER_H / 2, lo, hi - POSTER_H);
-        const under = Math.min(want, hi - STACK_H); // poster top with the menu below
-        const over = Math.max(want, lo + STACK_H - POSTER_H); // …with the menu above
+        const want = clamp(
+          from.y + from.height / 2 - size.height / 2,
+          lo,
+          hi - size.height,
+        );
+        const under = Math.min(want, hi - stack); // poster top with the menu below
+        const over = Math.max(want, lo + stack - size.height); // …with the menu above
         const below = want - under <= over - want;
         const top = below ? under : over;
         // Sharing the poster's edge on the side it sits on.
-        const menuLeft = left + POSTER_W / 2 < w / 2 ? left : left + POSTER_W - MENU_W;
+        const menuLeft =
+          left + size.width / 2 <= w / 2 ? left : left + size.width - MENU_W;
         const next: Open = {
-          title,
-          options,
+          ...held,
+          size,
+          rows,
+          menuHeight,
           from,
-          poster: { left, top },
+          lifted: { left, top },
           menu: {
             left: clamp(menuLeft, EDGE, w - EDGE - MENU_W),
-            top: below ? top + POSTER_H + GAP : top - STACK_H + POSTER_H,
+            top: below ? top + size.height + GAP : top - GAP - menuHeight,
             above: !below,
           },
         };
         hapticHold();
-        markTipDone('hold-menu'); // they have found it
+        markTipDone(held.title ? 'hold-menu' : 'review-hold'); // they have found it
         start = null;
         armed = false;
         live.current.open = next; // moves can arrive before React re-renders
         live.current.active = -1;
+        if (!held.title) live.current.actions = held.actions;
         setActive(-1);
         setOpen(next);
         lift.value = 0;
@@ -565,17 +609,16 @@ export function TitleMenuHost() {
         const inside =
           x >= o.menu.left - SIDE_SLOP && x <= o.menu.left + MENU_W + SIDE_SLOP;
         // Measured away from the poster, so one test serves both directions.
-        const dy = o.menu.above
-          ? o.menu.top + STATUS_TOP + STATUS_BLOCK_H - y
-          : y - o.menu.top;
+        const dy = o.menu.above ? o.menu.top + o.menuHeight - y : y - o.menu.top;
         const row = Math.floor((dy - MENU_PAD) / ROW_H);
         const cell = Math.floor((x - o.menu.left - MENU_PAD) / CELL_W);
         // The status row keeps answering a little past itself: it is the last
         // thing on the way, and the finger hides it.
-        const onStatus = dy >= STATUS_TOP && dy < STATUS_TOP + STATUS_BLOCK_H + SIDE_SLOP;
+        const onStatus =
+          !!o.title && dy >= STATUS_TOP && dy < STATUS_TOP + STATUS_BLOCK_H + SIDE_SLOP;
         const next = !inside
           ? -1
-          : row >= 0 && row < ROWS
+          : row >= 0 && row < o.rows
             ? row
             : onStatus
               ? ROWS + clamp(cell, 0, STATUSES.length - 1)
@@ -610,16 +653,16 @@ export function TitleMenuHost() {
   const backdropStyle = useAnimatedStyle(() => ({ opacity: lift.value }));
   const posterStyle = useAnimatedStyle(() => {
     if (!open) return {};
-    const { from, poster } = open;
+    const { from, lifted, size } = open;
     // From the poster under the finger to the lifted one, about its centre.
-    const dx = from.x + from.width / 2 - (poster.left + POSTER_W / 2);
-    const dy = from.y + from.height / 2 - (poster.top + POSTER_H / 2);
+    const dx = from.x + from.width / 2 - (lifted.left + size.width / 2);
+    const dy = from.y + from.height / 2 - (lifted.top + size.height / 2);
     return {
       opacity: interpolate(lift.value, [0, 0.15], [0, 1], 'clamp'),
       transform: [
         { translateX: interpolate(lift.value, [0, 1], [dx, 0]) },
         { translateY: interpolate(lift.value, [0, 1], [dy, 0]) },
-        { scale: interpolate(lift.value, [0, 1], [from.width / POSTER_W, 1]) },
+        { scale: interpolate(lift.value, [0, 1], [from.width / size.width, 1]) },
       ],
     };
   });
@@ -648,17 +691,16 @@ export function TitleMenuHost() {
         <View style={[StyleSheet.absoluteFill, CAN_BLUR ? styles.dim : styles.dimOnly]} />
       </Animated.View>
 
-      <Animated.View
-        style={[
-          styles.poster,
-          { left: open.poster.left, top: open.poster.top },
-          posterStyle,
-        ]}>
-        <Image
-          style={styles.posterImage}
-          source={{ uri: imageUrl(open.title.posterPath, 'w342') ?? undefined }}
-          contentFit="cover"
-        />
+      <Animated.View style={[styles.poster, open.lifted, open.size, posterStyle]}>
+        {open.title ? (
+          <Image
+            style={styles.posterImage}
+            source={{ uri: imageUrl(open.title.posterPath, 'w342') ?? undefined }}
+            contentFit="cover"
+          />
+        ) : (
+          <View style={styles.card}>{open.preview}</View>
+        )}
       </Animated.View>
 
       <Animated.View
@@ -666,7 +708,9 @@ export function TitleMenuHost() {
           styles.menu,
           {
             left: open.menu.left,
-            top: open.menu.top + (open.menu.above ? STATUS_BLOCK_H + BLOCK_GAP : 0),
+            top:
+              open.menu.top +
+              (open.menu.above && open.title ? STATUS_BLOCK_H + BLOCK_GAP : 0),
             flexDirection: open.menu.above ? 'column-reverse' : 'column',
           },
           !CAN_BLUR && { backgroundColor: c.backgroundElement },
@@ -683,14 +727,14 @@ export function TitleMenuHost() {
             }
           />
         )}
-        {actions.slice(0, ROWS).map((action, i) => {
+        {actions.slice(0, open.rows).map((action, i) => {
           const on = i === active;
           // The lit row is a teal fill: a finger covers most of it, so the
           // edge that shows has to be unmistakable.
-          const ink = on ? AccentText : c.text;
+          const ink = on ? AccentText : action.destructive ? c.danger : c.text;
           return (
             <View
-              key={action.key}
+              key={action.label}
               style={[styles.row, on && { backgroundColor: Accent }]}>
               {action.icon && <IconSymbol name={action.icon} size={20} tintColor={ink} />}
               <ThemedText
@@ -712,54 +756,56 @@ export function TitleMenuHost() {
       </Animated.View>
 
       {/* The Library statuses, as one row of their own under the menu. */}
-      <Animated.View
-        style={[
-          styles.menu,
-          styles.statuses,
-          {
-            left: open.menu.left,
-            top: open.menu.top + (open.menu.above ? 0 : STATUS_TOP),
-          },
-          !CAN_BLUR && { backgroundColor: c.backgroundElement },
-          menuStyle,
-        ]}>
-        {CAN_BLUR && (
-          <BlurView
-            style={StyleSheet.absoluteFill}
-            intensity={90}
-            {...BLUR}
-            tint={
-              scheme === 'dark' ? 'systemThickMaterialDark' : 'systemThickMaterialLight'
-            }
-          />
-        )}
-        {actions.slice(ROWS).map((action, i) => {
-          const on = ROWS + i === active;
-          return (
-            <View
-              key={action.key}
-              style={[
-                styles.cell,
-                // The status the title has now: the page's ink as a fill, the
-                // strongest mark there is short of the teal under a finger.
-                action.current && { backgroundColor: c.text },
-                on && { backgroundColor: Accent },
-              ]}>
-              <ThemedText
-                type="smallBold"
-                style={{
-                  color: on ? AccentText : action.current ? c.background : c.text,
-                  fontSize: 13,
-                }}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.8}>
-                {action.label}
-              </ThemedText>
-            </View>
-          );
-        })}
-      </Animated.View>
+      {open.title && (
+        <Animated.View
+          style={[
+            styles.menu,
+            styles.statuses,
+            {
+              left: open.menu.left,
+              top: open.menu.top + (open.menu.above ? 0 : STATUS_TOP),
+            },
+            !CAN_BLUR && { backgroundColor: c.backgroundElement },
+            menuStyle,
+          ]}>
+          {CAN_BLUR && (
+            <BlurView
+              style={StyleSheet.absoluteFill}
+              intensity={90}
+              {...BLUR}
+              tint={
+                scheme === 'dark' ? 'systemThickMaterialDark' : 'systemThickMaterialLight'
+              }
+            />
+          )}
+          {actions.slice(ROWS).map((action, i) => {
+            const on = ROWS + i === active;
+            return (
+              <View
+                key={action.label}
+                style={[
+                  styles.cell,
+                  // The status the title has now: the page's ink as a fill, the
+                  // strongest mark there is short of the teal under a finger.
+                  action.current && { backgroundColor: c.text },
+                  on && { backgroundColor: Accent },
+                ]}>
+                <ThemedText
+                  type="smallBold"
+                  style={{
+                    color: on ? AccentText : action.current ? c.background : c.text,
+                    fontSize: 13,
+                  }}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}>
+                  {action.label}
+                </ThemedText>
+              </View>
+            );
+          })}
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -769,8 +815,6 @@ const styles = StyleSheet.create({
   dimOnly: { backgroundColor: 'rgba(0,0,0,0.6)' },
   poster: {
     position: 'absolute',
-    width: POSTER_W,
-    height: POSTER_H,
     borderRadius: 16,
     // Android's elevation shadow is a hard box, and it shows through the
     // poster while it fades in; a drawn shadow fades with it.
@@ -784,6 +828,7 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  card: { flex: 1, borderRadius: 24, overflow: 'hidden' },
   posterImage: { flex: 1, borderRadius: 16, backgroundColor: PlaceholderBg },
   menu: {
     position: 'absolute',

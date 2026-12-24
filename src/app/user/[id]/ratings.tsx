@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -9,12 +9,12 @@ import {
   View,
 } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { EmptyState } from '@/components/empty-state';
 import { GridPoster } from '@/components/grid-poster';
 import { RatedReviewRow } from '@/components/rated-review-row';
 import { SegmentedControl, type Segment } from '@/components/segmented-control';
 import { GridSkeleton, RowSkeletonList } from '@/components/skeleton';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { keys } from '@/lib/keys';
 import { getUserRatings, type RatingsSort, type UserRating } from '@/lib/ratings';
@@ -74,7 +74,7 @@ export default function UserRatingsScreen() {
   const renderItem = useCallback(
     ({ item }: { item: UserRating }) =>
       kind === 'reviews' ? (
-        <RatedReviewRow item={item} />
+        <RatedReviewRow item={item} userId={id} />
       ) : (
         <GridPoster
           width={cardW}
@@ -85,19 +85,22 @@ export default function UserRatingsScreen() {
           score={item.value}
         />
       ),
-    [kind, cardW],
+    [kind, cardW, id],
   );
 
   const title = kind === 'reviews' ? 'Reviews' : 'Ratings';
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title }} />
+    <AmbientPage posterPath={items[0]?.title.poster_path} options={{ title }}>
       <View style={styles.sort}>
         <SegmentedControl segments={SORTS} value={sort} onChange={setSort} />
       </View>
 
       {isLoading ? (
-        kind === 'reviews' ? <RowSkeletonList /> : <GridSkeleton rows={4} />
+        kind === 'reviews' ? (
+          <RowSkeletonList />
+        ) : (
+          <GridSkeleton rows={4} />
+        )
       ) : error && items.length === 0 ? (
         <EmptyState
           icon={kind === 'reviews' ? 'bubble' : 'film'}
@@ -132,12 +135,11 @@ export default function UserRatingsScreen() {
           renderItem={renderItem}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   sort: { paddingHorizontal: PAD, paddingTop: Spacing.two },
   list: { padding: PAD, gap: GAP },
   col: { gap: GAP },

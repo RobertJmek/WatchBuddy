@@ -15,6 +15,7 @@ import { SwipeToDismissRow } from '@/components/swipe-to-dismiss-row';
 import { Tip } from '@/components/tip';
 import { Spacing } from '@/constants/theme';
 import { usePendingUndos } from '@/hooks/use-pending-undos';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
 import { markTipDone } from '@/lib/onboarding';
@@ -52,6 +53,7 @@ export function NotificationsList({
   visible: boolean;
 }) {
   const queryClient = useQueryClient();
+  const barSpace = useTabBarSpace();
 
   const { undos, offer, forget: forgetUndo } = usePendingUndos(notificationId);
 
@@ -137,7 +139,7 @@ export function NotificationsList({
             </SwipeToDismissRow>
           )
         }
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
         showsVerticalScrollIndicator={false}
         refreshControl={refreshControl}
         // `rows` carries the Undo strips as well, so an empty list really is
@@ -146,12 +148,11 @@ export function NotificationsList({
         // One ask at a time: the push card first (ADR 0039), the gesture tip after.
         ListHeaderComponent={
           <>
-            <PushCard style={styles.tip} />
+            <PushCard />
             {notifications.length > 0 && !pushCardOpen && (
               <Tip
                 id="notification-dismiss"
                 text="Swipe a notification right to dismiss it."
-                style={styles.tip}
               />
             )}
           </>
@@ -175,5 +176,4 @@ const styles = StyleSheet.create({
   // view within 2.5 s of mounting never attaches (#148).
   hidden: { ...StyleSheet.absoluteFill, opacity: 0, pointerEvents: 'none' },
   list: { gap: Spacing.two, paddingVertical: Spacing.two, flexGrow: 1 },
-  tip: { marginHorizontal: Spacing.four },
 });

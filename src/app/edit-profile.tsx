@@ -3,20 +3,19 @@ import { File, Paths } from 'expo-file-system';
 import { Stack, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { BarButton, BottomBar } from '@/components/bottom-bar';
-import { IconSymbol } from '@/components/icon-symbol';
-import { Intro } from '@/components/intro';
-import { Pressable } from '@/components/pressable';
+import { Group, GroupRow } from '@/components/group';
 import { BIO_MIN_HEIGHT, ProfileFields } from '@/components/profile-fields';
-import { RowSkeletonList } from '@/components/skeleton';
-import { ThemedText } from '@/components/themed-text';
+import { PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
+import { HeroStatusBar, useHeroHeader } from '@/components/title-hero';
+import { Skeleton } from '@/components/skeleton';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
+import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { useAuth } from '@/lib/auth-context';
 import { buildExport } from '@/lib/export';
 import { hapticFailure, hapticSuccess } from '@/lib/haptics';
@@ -30,7 +29,6 @@ import {
 } from '@/lib/profile';
 
 export default function EditProfileScreen() {
-  const c = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { deleteAccount } = useAuth();
@@ -71,12 +69,13 @@ export default function EditProfileScreen() {
     queryFn: getMyProfile,
   });
 
+  const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
+  const header = useHeroHeader(over, () => router.back());
+
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [bio, setBio] = useState('');
-  const [picked, setPicked] = useState<PickedImage | null>(
-    null,
-  );
+  const [picked, setPicked] = useState<PickedImage | null>(null);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +129,7 @@ export default function EditProfileScreen() {
   const avatarUri = picked?.uri ?? profile?.avatar_url ?? null;
 
   async function pickAvatar() {
+    if (saving) return; // it would miss the save already on its way
     const image = await pickAvatarImage();
     if (image) setPicked(image);
   }
@@ -171,10 +171,10 @@ export default function EditProfileScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      {/* No header title: the Intro is the title (ADR 0030). */}
-      <Stack.Screen options={{ headerShown: true, title: '' }} />
+      <Stack.Screen options={header} />
+      <HeroStatusBar over={over} />
       {isLoading ? (
-        <RowSkeletonList />
+        <Skeleton style={styles.loading} />
       ) : (
         <>
           {/* Keyboard-aware like sign-in and the first-run screens: the focused
@@ -182,81 +182,71 @@ export default function EditProfileScreen() {
               room left for the root's hide-keyboard button. */}
           <KeyboardAwareScrollView
             style={styles.scroll}
-            contentContainerStyle={styles.content}
+            onScroll={scrollHandler}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             // Scrolls to the caret: clear the whole bio box plus the
             // hide-keyboard button above the keyboard.
             bottomOffset={BIO_MIN_HEIGHT + Spacing.six}>
-            <Intro title="Edit profile" body="This is how friends see you." />
-
-            <ProfileFields
+            {/* What friends will see, as it is typed. */}
+            <ProfileHero
               avatarUri={avatarUri}
-              username={username}
-              displayName={displayName}
-              bio={bio}
-              onUsername={setUsername}
-              onDisplayName={setDisplayName}
-              onBio={setBio}
-              onPickAvatar={pickAvatar}
-              saving={saving}
-              error={error}
+              name={displayName.trim() || (username ? `@${username}` : 'Your name')}
+              username={displayName.trim() ? username : null}
+              onPhoto={pickAvatar}
             />
+            <View style={styles.content}>
+              <ProfileFields
+                username={username}
+                displayName={displayName}
+                bio={bio}
+                onUsername={setUsername}
+                onDisplayName={setDisplayName}
+                onBio={setBio}
+                saving={saving}
+                error={error}
+              />
 
-            {/* The data rows as on main: Robert kept these as they were. */}
-            <View>
-              <Pressable
-                style={[styles.link, { borderBottomColor: c.border }]}
-                disabled={busy}
-                onPress={() => router.push('/import-data')}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}>
-                <ThemedText type="label">Import your data</ThemedText>
-                <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-              </Pressable>
-              <Pressable
-                style={[styles.link, { borderBottomColor: c.border }]}
-                disabled={busy}
-                onPress={() => router.push('/blocked')}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}>
-                <ThemedText type="label">Blocked accounts</ThemedText>
-                <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-              </Pressable>
-              <Pressable
-                style={[styles.link, { borderBottomColor: c.border }]}
-                disabled={busy}
-                onPress={exportMyData}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy, busy: exporting }}>
-                <ThemedText type="label">Export your data</ThemedText>
-                {exporting ? (
-                  <ActivityIndicator size="small" />
-                ) : (
-                  <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-                )}
-              </Pressable>
+              <Group>
+                <GroupRow
+                  label="Import your data"
+                  disabled={busy}
+                  onPress={() => router.push('/import-data')}
+                />
+                <GroupRow
+                  label="Export your data"
+                  disabled={busy}
+                  busy={exporting}
+                  onPress={exportMyData}
+                />
+                <GroupRow
+                  label="Blocked accounts"
+                  disabled={busy}
+                  onPress={() => router.push('/blocked')}
+                />
+              </Group>
+
+              <Group>
+                <GroupRow
+                  label="Delete account…"
+                  danger
+                  disabled={saving}
+                  onPress={confirmDeleteAccount}
+                  accessibilityLabel="Delete account"
+                />
+              </Group>
             </View>
-
-            <Pressable
-              onPress={confirmDeleteAccount}
-              disabled={saving}
-              hitSlop={8}
-              style={styles.deleteRow}
-              accessibilityRole="button"
-              accessibilityLabel="Delete account"
-              accessibilityState={{ disabled: saving }}>
-              <ThemedText type="small" themeColor="danger">
-                Delete account…
-              </ThemedText>
-            </Pressable>
           </KeyboardAwareScrollView>
 
           {/* Pinned Save (ADR 0030): a Save in the scroll or the header is the
               button people miss. It sits at the bottom gap, the lowest any
               button goes. */}
           <BottomBar divided>
-            <BarButton title={saving ? 'Saving…' : 'Save'} onPress={handleSave} busy={saving} />
+            <BarButton
+              title={saving ? 'Saving…' : 'Save'}
+              onPress={handleSave}
+              busy={saving}
+            />
           </BottomBar>
         </>
       )}
@@ -267,19 +257,6 @@ export default function EditProfileScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1 },
-  // The tutorial-card measures: 24pt sides, 12 inside a group, 32 between groups.
-  content: {
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.two,
-    paddingBottom: Spacing.five,
-    gap: Spacing.five,
-  },
-  link: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  deleteRow: { alignSelf: 'center' },
+  loading: { height: PROFILE_HERO, borderRadius: 0 },
+  content: { padding: Spacing.three, paddingBottom: Spacing.five, gap: Spacing.four },
 });

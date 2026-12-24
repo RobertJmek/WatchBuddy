@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     padding: Spacing.three,
-    borderRadius: Spacing.three,
+    borderRadius: 24,
   },
   body: { flex: 1, gap: Spacing.half },
   message: { lineHeight: 19 },

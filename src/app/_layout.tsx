@@ -9,8 +9,8 @@ import { focusManager } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { type ComponentProps, useEffect } from 'react';
-import { AppState, Platform, useColorScheme } from 'react-native';
+import { type ComponentProps, type ReactNode, useEffect } from 'react';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
@@ -19,6 +19,7 @@ import { KeyboardDismissButton } from '@/components/keyboard-dismiss-button';
 import { TitleMenuHost, TitleMenuPage } from '@/components/title-menu';
 import { SwipeNav } from '@/components/swipe-nav';
 import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { markWelcomeSeen, useWelcomeSeen } from '@/lib/onboarding';
 import { usePushTaps } from '@/lib/push';
@@ -59,7 +60,7 @@ type ScreenLayoutProps = Parameters<
  * drag popping a sheet-style screen sideways is the wrong picture. The JS
  * rightward swipe below stands in for it on both platforms.
  */
-const MODAL_ROUTES = new Set(['title/[id]', 'review/[ratingId]']);
+const MODAL_ROUTES = new Set(['title/[id]', 'review/[ratingId]', 'write-review']);
 const modalOptions = {
   animation: 'slide_from_bottom',
   gestureEnabled: false,
@@ -88,6 +89,7 @@ function RootNavigator() {
   const { session, initialized } = useAuth();
   const { loaded: themeLoaded } = useThemePreference();
   const welcomeSeen = useWelcomeSeen();
+  const dark = useColorScheme() === 'dark';
   const [fontsLoaded] = useFonts({
     Archivo_800ExtraBold,
     Archivo_400Regular,
@@ -129,6 +131,8 @@ function RootNavigator() {
       screenLayout={(props) => <StackScreenLayout {...props} />}
       screenOptions={{
         headerShown: false,
+        // iOS follows the theme by itself. Android kept white icons on a white page.
+        statusBarStyle: Platform.OS === 'android' ? (dark ? 'light' : 'dark') : undefined,
         headerBackButtonDisplayMode: 'minimal',
         // Headers are hidden, so the swipe is the only back affordance on
         // iOS. Widen it from the left edge to the whole screen (iOS 26 does
@@ -177,6 +181,7 @@ function RootNavigator() {
             cover the tab bar. */}
         <Stack.Screen name="review/[ratingId]" options={modalOptions} />
         <Stack.Screen name="review/[ratingId]/likes" />
+        <Stack.Screen name="write-review" options={modalOptions} />
         <Stack.Screen name="season" />
         <Stack.Screen name="diary" />
         <Stack.Screen name="stats" />
@@ -207,9 +212,16 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
-  const colorScheme = useColorScheme();
+/** Below `ThemePreferenceProvider`, so the headers follow the same theme as the pages. */
+function NavTheme({ children }: { children: ReactNode }) {
+  return (
+    <ThemeProvider value={useColorScheme() === 'dark' ? NavDark : NavLight}>
+      {children}
+    </ThemeProvider>
+  );
+}
 
+export default function RootLayout() {
   // Refetch stale queries when the app returns to the foreground.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (status) => {
@@ -227,11 +239,11 @@ export default function RootLayout() {
         persistOptions={{ persister: asyncStoragePersister, maxAge: CACHE_MAX_AGE }}>
         <ThemePreferenceProvider>
           <AuthProvider>
-            <ThemeProvider value={colorScheme === 'dark' ? NavDark : NavLight}>
+            <NavTheme>
               <KeyboardProvider>
                 <RootNavigator />
               </KeyboardProvider>
-            </ThemeProvider>
+            </NavTheme>
           </AuthProvider>
         </ThemePreferenceProvider>
       </PersistQueryClientProvider>

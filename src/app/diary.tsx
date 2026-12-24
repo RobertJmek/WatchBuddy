@@ -2,41 +2,52 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   keepPreviousData,
   useInfiniteQuery,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Modal,
   Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   TextInput,
   View,
+  type FlatList,
+  type ViewToken,
 } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
+import { AmbientPage } from '@/components/ambient';
 import { EmptyState } from '@/components/empty-state';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { RowSkeleton } from '@/components/skeleton';
+import { Button } from '@/components/button';
+import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
-import { DiaryRow } from '@/components/diary-row';
-import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Spacing } from '@/constants/theme';
+import { DiaryDayCard, titleKey } from '@/components/diary-day-card';
+import { DiaryStrip } from '@/components/diary-strip';
+import { Accent, AccentText, Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess } from '@/lib/haptics';
+import { DIARY_PERIODS, rangeForPeriod, type DiaryPeriod } from '@/lib/diary-period';
 import {
-  DIARY_PERIODS,
-  rangeForPeriod,
-  type DiaryPeriod,
-} from '@/lib/diary-period';
-import { groupDiary, type DiaryEntry } from '@/lib/diary-page';
+  calendarDays,
+  dayLabel,
+  diaryDays,
+  groupDiary,
+  localDayKey,
+  type DiaryDay,
+  type DiaryEntry,
+} from '@/lib/diary-page';
 import { keys } from '@/lib/keys';
+import { getLibrary } from '@/lib/library';
 import { getDiaryPage, updateWatchDay, type DiaryRange } from '@/lib/watches';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
 
@@ -52,13 +63,14 @@ function formatDay(d: Date) {
   });
 }
 
-
 export default function DiaryScreen() {
   const bottomGap = useBottomGap();
   const c = useTheme();
   // Your week's "Watched this week" opens the Diary on this week (ADR 0040).
   const params = useLocalSearchParams<{ period?: string }>();
-  const [period, setPeriod] = useState<DiaryPeriod>(params.period === 'week' ? 'week' : 'all');
+  const [period, setPeriod] = useState<DiaryPeriod>(
+    params.period === 'week' ? 'week' : 'all',
+  );
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const term = useDebouncedValue(query.trim().toLowerCase(), 250);
@@ -128,10 +140,58 @@ export default function DiaryScreen() {
   });
   // Grouped across every loaded page, so a season logged over a page
   // boundary is still one entry.
-  const entries = useMemo(
-    () => groupDiary(data?.pages.flatMap((p) => p.rows) ?? []),
+  const days = useMemo(
+    () => diaryDays(groupDiary(data?.pages.flatMap((p) => p.rows) ?? [])),
     [data],
   );
+  const byDay = useMemo(() => new Map(days.map((d) => [d.key, d])), [days]);
+  const newest = localDayKey(period === 'custom' ? customEnd : today);
+  const oldest = days.at(-1)?.key;
+  const calendar = useMemo(
+    () =>
+      oldest ? calendarDays(newest > days[0].key ? newest : days[0].key, oldest) : [],
+    [newest, oldest, days],
+  );
+
+  // The Library already carries the viewer's scores; the Diary borrows them.
+  const { data: library } = useQuery({ queryKey: keys.library(), queryFn: getLibrary });
+  const ratings = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const { title, myRating } of library ?? []) {
+      if (title && myRating != null) {
+        map.set(
+          titleKey({ tmdbId: title.tmdb_id, mediaType: title.media_type }),
+          myRating,
+        );
+      }
+    }
+    return map;
+  }, [library]);
+
+  // The strip and the list follow each other. A tap wins until the next drag:
+  // the scroll it starts passes other days, and the last ones can't reach the top.
+  const listRef = useRef<FlatList<DiaryDay>>(null);
+  const shown = useRef(0);
+  useEffect(() => {
+    shown.current = days.length;
+  }, [days]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [onTop, setOnTop] = useState<string | null>(null);
+  const onViewable = useCallback(
+    ({ viewableItems }: { viewableItems: ViewToken<DiaryDay>[] }) => {
+      if (viewableItems[0]) setOnTop(viewableItems[0].item.key);
+    },
+    [],
+  );
+  const valid = (day: string | null) => (day && byDay.has(day) ? day : null);
+  const current = valid(picked) ?? valid(onTop) ?? days[0]?.key ?? null;
+  const goTo = (day: string) => {
+    setPicked(day);
+    listRef.current?.scrollToIndex({
+      index: days.findIndex((d) => d.key === day),
+      animated: true,
+    });
+  };
   const loadMore = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -150,30 +210,27 @@ export default function DiaryScreen() {
   }, [refetch]);
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: 'Diary',
-          headerRight: () => (
-            <Pressable
-              onPress={toggleSearch}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Search the diary">
-              <IconSymbol
-                name="magnifyingglass"
-                size={20}
-                tintColor={c.textSecondary}
-              />
-            </Pressable>
-          ),
-        }}
-      />
+    <AmbientPage
+      posterPath={(byDay.get(current ?? '') ?? days[0])?.stacks[0].posterPath}
+      options={{
+        title: current ? dayLabel(current).month : 'Diary',
+        headerRight: () => (
+          <Pressable
+            onPress={toggleSearch}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Search the diary">
+            <IconSymbol name="magnifyingglass" size={20} tintColor={c.textSecondary} />
+          </Pressable>
+        ),
+      }}>
       {searching && (
         <View style={styles.searchRow}>
           <TextInput
-            style={[styles.searchInput, { color: c.text, backgroundColor: c.backgroundElement }]}
+            style={[
+              styles.searchInput,
+              { color: c.text, backgroundColor: c.backgroundElement },
+            ]}
             placeholder="Search your diary"
             placeholderTextColor={c.textSecondary}
             autoCapitalize="none"
@@ -183,7 +240,7 @@ export default function DiaryScreen() {
             value={query}
             onChangeText={setQuery}
           />
-          {(
+          {
             <Pressable
               style={styles.searchClear}
               hitSlop={8}
@@ -192,7 +249,7 @@ export default function DiaryScreen() {
               accessibilityLabel="Close search">
               <IconSymbol name="xmark" size={18} tintColor={c.textSecondary} />
             </Pressable>
-          )}
+          }
         </View>
       )}
 
@@ -211,14 +268,15 @@ export default function DiaryScreen() {
               hitSlop={{ top: 8, bottom: 8 }}
               style={[
                 styles.chip,
-                { backgroundColor: c.backgroundSelected, borderColor: c.backgroundSelected },
+                {
+                  backgroundColor: c.backgroundSelected,
+                  borderColor: c.backgroundSelected,
+                },
                 active && styles.chipActive,
               ]}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}>
-              <ThemedText
-                type="small"
-                style={active ? styles.chipTextActive : undefined}>
+              <ThemedText type="small" style={active ? styles.chipTextActive : undefined}>
                 {p.label}
               </ThemedText>
             </Pressable>
@@ -275,46 +333,28 @@ export default function DiaryScreen() {
         })()}
 
       {Platform.OS === 'ios' && (
-        <Modal
+        <Sheet
           visible={!!picking}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setPicking(null)}>
-          <Pressable
-            dim={false}
-            style={styles.backdrop}
-            onPress={() => setPicking(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Close date picker">
-            <Pressable
-              dim={false}
-              style={[styles.sheet, { backgroundColor: c.background }]}
-              onPress={(e) => e.stopPropagation()}>
-              <DateTimePicker
-                mode="date"
-                display="inline"
-                value={picking === 'end' ? customEnd : customStart}
-                maximumDate={picking === 'end' ? today : customEnd}
-                minimumDate={picking === 'end' ? customStart : undefined}
-                onValueChange={(_, date) => {
-                  const day = startOfDay(date);
-                  if (picking === 'start') setCustomStart(day);
-                  else setCustomEnd(day);
-                }}
-              />
-              <Pressable
-                style={styles.doneBtn}
-                onPress={() => setPicking(null)}
-                accessibilityRole="button">
-                <ThemedText style={styles.doneText}>Done</ThemedText>
-              </Pressable>
-            </Pressable>
-          </Pressable>
-        </Modal>
+          onClose={() => setPicking(null)}
+          closeLabel="Close date picker">
+          <DateTimePicker
+            mode="date"
+            display="inline"
+            value={picking === 'end' ? customEnd : customStart}
+            maximumDate={picking === 'end' ? today : customEnd}
+            minimumDate={picking === 'end' ? customStart : undefined}
+            onValueChange={(_, date) => {
+              const day = startOfDay(date);
+              if (picking === 'start') setCustomStart(day);
+              else setCustomEnd(day);
+            }}
+          />
+          <Button title="Done" onPress={() => setPicking(null)} />
+        </Sheet>
       )}
 
-      {/* Watch-day editor: Android uses the system dialog, iOS the same modal
-          sheet pattern as the custom range picker above. */}
+      {/* Watch-day editor: Android uses the system dialog, iOS the same
+          sheet as the custom range picker above. */}
       {editing && Platform.OS === 'android' && (
         <DateTimePicker
           mode="date"
@@ -329,48 +369,64 @@ export default function DiaryScreen() {
       )}
 
       {Platform.OS === 'ios' && (
-        <Modal
+        <Sheet
           visible={!!editing}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setEditing(null)}>
-          <Pressable
-            dim={false}
-            style={styles.backdrop}
-            onPress={() => setEditing(null)}
-            accessibilityRole="button"
-            accessibilityLabel="Close date picker">
-            <Pressable
-              dim={false}
-              style={[styles.sheet, { backgroundColor: c.background }]}
-              onPress={(e) => e.stopPropagation()}>
-              {editing && (
-                <DateTimePicker
-                  mode="date"
-                  display="inline"
-                  value={new Date(editing.watched_at)}
-                  maximumDate={today}
-                  onValueChange={(_, date) => {
-                    const entry = editing;
-                    saveWatchDay(entry, startOfDay(date));
-                  }}
-                />
-              )}
-            </Pressable>
-          </Pressable>
-        </Modal>
+          onClose={() => setEditing(null)}
+          closeLabel="Close date picker">
+          <ThemedText type="subtitle">Watched on</ThemedText>
+          {editing && (
+            <DateTimePicker
+              mode="date"
+              display="inline"
+              value={new Date(editing.watched_at)}
+              maximumDate={today}
+              onValueChange={(_, date) => {
+                const entry = editing;
+                saveWatchDay(entry, startOfDay(date));
+              }}
+            />
+          )}
+        </Sheet>
+      )}
+
+      {!loading && !term && calendar.length > 0 && (
+        <View style={styles.strip}>
+          <DiaryStrip days={calendar} logged={byDay} selected={current} onSelect={goTo} />
+          {/* The list goes under the strip softly instead of being cut by it. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[c.background, `${c.background}00`]}
+            style={styles.fade}
+          />
+        </View>
       )}
 
       {loading ? (
-        <View style={styles.list}>
+        <View style={styles.skeletons}>
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <RowSkeleton key={i} />
           ))}
         </View>
       ) : (
         <Animated.FlatList
-          data={entries}
-          keyExtractor={(e) => e.id}
+          ref={listRef}
+          data={days}
+          keyExtractor={(d) => d.key}
+          onViewableItemsChanged={onViewable}
+          viewabilityConfig={VIEWABLE}
+          onScrollBeginDrag={() => setPicked(null)}
+          // A day further down isn't measured yet: get close, then land on it.
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            listRef.current?.scrollToOffset({
+              offset: index * averageItemLength,
+              animated: true,
+            });
+            setTimeout(() => {
+              // The list may have changed under it (another period, a filter).
+              if (index < shown.current)
+                listRef.current?.scrollToIndex({ index, animated: true });
+            }, 250);
+          }}
           style={stale ? styles.stale : undefined}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
@@ -400,9 +456,7 @@ export default function DiaryScreen() {
               <EmptyState
                 icon="book.closed"
                 title={
-                  period === 'all'
-                    ? 'No watch history yet'
-                    : 'Nothing in this period'
+                  period === 'all' ? 'No watch history yet' : 'Nothing in this period'
                 }
                 hint={
                   period === 'all'
@@ -415,17 +469,19 @@ export default function DiaryScreen() {
           renderItem={({ item, index }) => (
             <Animated.View
               entering={FadeInDown.delay(Math.min(index, 12) * 30).duration(220)}>
-              <DiaryRow item={item} onEdit={setEditing} />
+              <DiaryDayCard day={item} ratings={ratings} onEdit={setEditing} />
             </Animated.View>
           )}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
+// A sliver of a day at the top still counts as the day you're on.
+const VIEWABLE = { itemVisiblePercentThreshold: 1 };
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   // Never shrinks: a horizontal ScrollView gives up height first when the
   // keyboard squeezes the screen, which cut the chips in half.
   chipBar: { flexGrow: 0, flexShrink: 0 },
@@ -435,8 +491,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.three,
   },
   searchInput: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.five + Spacing.two,
     paddingVertical: Spacing.three,
     fontSize: 16,
@@ -465,30 +522,13 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.half,
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
+    paddingVertical: 12,
+    borderRadius: 20,
   },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: Spacing.three,
-  },
-  sheet: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  doneBtn: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-    backgroundColor: Accent,
-  },
-  doneText: { color: AccentText, fontWeight: '700' },
-  list: { padding: Spacing.three, gap: Spacing.two },
-  empty: { textAlign: 'center', marginTop: Spacing.five },
+  strip: { zIndex: 1 },
+  fade: { position: 'absolute', top: '100%', left: 0, right: 0, height: 24 },
+  skeletons: { padding: Spacing.three, gap: Spacing.two },
+  list: { padding: Spacing.three, paddingTop: Spacing.four, gap: Spacing.five },
   stale: { opacity: 0.5 },
   footer: { paddingVertical: Spacing.three },
 });

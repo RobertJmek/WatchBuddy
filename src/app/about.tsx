@@ -1,11 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet } from 'react-native';
 
-import { IconSymbol } from '@/components/icon-symbol';
+import { AmbientPage } from '@/components/ambient';
+import { Group, GroupRow } from '@/components/group';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -69,11 +70,7 @@ export default function AboutScreen() {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
 
-  const label = [
-    `WatchBuddy ${VERSION}`,
-    BUILD ? `build ${BUILD}` : null,
-    Platform.OS,
-  ]
+  const label = [`WatchBuddy ${VERSION}`, BUILD ? `build ${BUILD}` : null, Platform.OS]
     .filter(Boolean)
     .join(' · ');
 
@@ -85,8 +82,7 @@ export default function AboutScreen() {
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'About' }} />
+    <AmbientPage options={{ title: 'About' }}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
         {/* Tappable because the first thing anyone reporting a bug is asked for
             is which build they're on, and nobody wants to retype it. */}
@@ -106,71 +102,47 @@ export default function AboutScreen() {
           </ThemedView>
         </Pressable>
 
-        <View style={styles.links}>
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
-            onPress={() => router.push({ pathname: '/tutorial', params: { replay: '1' } })}
-            accessibilityRole="button"
-            accessibilityLabel="How WatchBuddy works"
-            accessibilityHint="Takes the tour again">
-            <View style={styles.linkText}>
-              <ThemedText type="label">How WatchBuddy works</ThemedText>
-              <ThemedText type="small" style={{ color: c.textSecondary }}>
-                Take the tour again
-              </ThemedText>
-            </View>
-            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          {LINKS.map(({ label: text, hint, href }) => (
-            <Pressable
+        <Group>
+          <GroupRow
+            label="How WatchBuddy works"
+            note="Take the tour again"
+            accessibilityHint="Takes the tour again"
+            onPress={() =>
+              router.push({ pathname: '/tutorial', params: { replay: '1' } })
+            }
+          />
+          {LINKS.map(({ label, hint, href }) => (
+            <GroupRow
               key={href}
-              style={[styles.link, { borderBottomColor: c.border }]}
+              label={label}
+              note={hint}
+              accessibilityRole="link"
+              accessibilityHint={hint}
               onPress={() =>
                 openBrowserAsync(href, {
                   presentationStyle: WebBrowserPresentationStyle.AUTOMATIC,
                 })
               }
-              accessibilityRole="link"
-              accessibilityLabel={text}
-              accessibilityHint={hint}>
-              <View style={styles.linkText}>
-                <ThemedText type="label">{text}</ThemedText>
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  {hint}
-                </ThemedText>
-              </View>
-              <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-            </Pressable>
+            />
           ))}
-        </View>
+        </Group>
 
         {/* Required by TMDB's API terms. */}
         <ThemedText type="small" style={[styles.credit, { color: c.textSecondary }]}>
           This product uses the TMDB API but is not endorsed or certified by TMDB.
         </ThemedText>
       </ScrollView>
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   content: { padding: Spacing.three, gap: Spacing.four },
   buildCard: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
+    borderRadius: 24,
+    padding: 20,
     gap: Spacing.half,
     alignItems: 'center',
   },
-  links: { gap: 0 },
-  link: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.three,
-    paddingVertical: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  linkText: { flex: 1, gap: Spacing.half },
   credit: { textAlign: 'center' },
 });

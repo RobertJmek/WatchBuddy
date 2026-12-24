@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 // Gesture Handler's ScrollView, not React Native's: inside this Modal on iOS
 // the plain one never scrolls (the sheet's content stayed put under a drag).
-import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
+import { ScrollView } from 'react-native-gesture-handler';
 
 import { Button } from '@/components/button';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { RangeSlider } from '@/components/range-slider';
+import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Accent, AccentText, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -130,27 +131,7 @@ export function LibraryFilterSheet({
   }
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}>
-      {/* A Modal renders in its own window, outside the GestureHandlerRootView
-          in _layout.tsx — without one in here the range sliders' pan gestures
-          never fire on Android. */}
-      <GestureHandlerRootView style={styles.root}>
-        <Pressable
-          dim={false}
-          style={styles.backdrop}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close filters">
-          {/* Swallows taps so they don't reach the backdrop. It must not dim:
-              any touch on the sheet, a scroll included, faded all of it. */}
-          <Pressable
-            dim={false}
-            style={[styles.sheet, { backgroundColor: c.background }]}
-            onPress={(e) => e.stopPropagation()}>
+    <Sheet visible={visible} onClose={onClose} closeLabel="Close filters">
             <View style={styles.titleRow}>
               <ThemedText type="subtitle">Filters</ThemedText>
               {/* Dismisses without applying — the same cancel as a backdrop tap,
@@ -233,18 +214,15 @@ export function LibraryFilterSheet({
             </ScrollView>
 
             <View style={styles.footer}>
-              <Pressable
-                hitSlop={8}
+              <Button
+                title="Clear"
+                variant="outline"
+                style={{ ...styles.half, backgroundColor: c.backgroundSelected }}
                 onPress={() => {
                   hapticToggle(false);
                   setDraft(EMPTY_FILTER);
                 }}
-                accessibilityRole="button"
-                accessibilityLabel="Clear all filters">
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  Clear
-                </ThemedText>
-              </Pressable>
+              />
               <Button
                 title="Apply"
                 style={styles.apply}
@@ -255,40 +233,24 @@ export function LibraryFilterSheet({
                 }}
               />
             </View>
-          </Pressable>
-        </Pressable>
-      </GestureHandlerRootView>
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: Spacing.three,
-  },
-  sheet: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.two,
-    maxHeight: '70%',
-  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   scroll: { flexGrow: 0 },
-  scrollContent: { gap: Spacing.three, paddingVertical: Spacing.two },
+  scrollContent: { gap: Spacing.four, paddingVertical: Spacing.two },
   group: { gap: Spacing.two },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   disclosure: { alignSelf: 'flex-start', paddingVertical: Spacing.half },
   chip: {
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    paddingVertical: 7,
     borderRadius: 999,
     borderWidth: 1,
   },
@@ -297,8 +259,8 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.three,
+    gap: 12,
   },
-  apply: { flexShrink: 1, minWidth: 120 },
+  half: { flex: 1 },
+  apply: { flex: 2 },
 });

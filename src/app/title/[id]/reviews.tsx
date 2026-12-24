@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 
-import { Pressable } from '@/components/pressable';
+import { AmbientPage } from '@/components/ambient';
 import { ReviewRow } from '@/components/review-row';
+import { SegmentedControl } from '@/components/segmented-control';
 import { RowSkeletonList } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Spacing, Type } from '@/constants/theme';
+import { Tip } from '@/components/tip';
+import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   entityTypeFor,
@@ -16,8 +17,10 @@ import {
   sortReviews,
   type ReviewSort,
 } from '@/lib/ratings';
+import { plural } from '@/lib/format';
 import type { MediaType } from '@/lib/tmdb';
 import { keys } from '@/lib/keys';
+import { getTitleById } from '@/lib/tmdb';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
 
 const SORTS: { value: ReviewSort; label: string }[] = [
@@ -48,9 +51,14 @@ export default function ReviewsScreen() {
     [data?.reviews, sort],
   );
 
+  const { data: title } = useQuery({
+    queryKey: keys.titleById(titleId),
+    queryFn: () => getTitleById(titleId),
+    staleTime: Infinity,
+  });
+
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'Reviews' }} />
+    <AmbientPage posterPath={title?.poster_path} options={{ title: 'Reviews' }}>
       {isLoading ? (
         <RowSkeletonList />
       ) : (
@@ -64,37 +72,19 @@ export default function ReviewsScreen() {
                 <ThemedText style={[styles.average, { color: c.glow }]}>
                   {data.average.toFixed(1)}
                 </ThemedText>
-                <ThemedText type="meta" style={{ color: c.textSecondary }}>
-                  {data.count} {data.count === 1 ? 'rating' : 'ratings'} ·{' '}
-                  {data.reviews.length}{' '}
-                  {data.reviews.length === 1 ? 'review' : 'reviews'}
+                <ThemedText type="small" themeColor="textSecondary">
+                  {plural(data.count, 'rating')} · {plural(data.reviews.length, 'review')}
                 </ThemedText>
                 {data.reviews.length > 1 && (
-                  <View style={styles.sortRow}>
-                    {SORTS.map(({ value, label }) => {
-                      const on = value === sort;
-                      return (
-                        <Pressable
-                          key={value}
-                          onPress={() => setSort(value)}
-                          style={[
-                            styles.sortChip,
-                            on
-                              ? styles.sortChipOn
-                              : { borderColor: c.border },
-                          ]}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: on }}>
-                          <ThemedText
-                            type="small"
-                            style={on ? styles.sortTextOn : undefined}>
-                            {label}
-                          </ThemedText>
-                        </Pressable>
-                      );
-                    })}
+                  <View style={styles.sort}>
+                    <SegmentedControl
+                      segments={SORTS.map(({ value, label }) => ({ key: value, label }))}
+                      value={sort}
+                      onChange={setSort}
+                    />
                   </View>
                 )}
+                <Tip id="review-hold" text="Hold a review for more." />
               </View>
             ) : null
           }
@@ -106,24 +96,14 @@ export default function ReviewsScreen() {
           renderItem={({ item }) => <ReviewRow review={item} />}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  list: { padding: Spacing.three, gap: Spacing.two },
+  list: { padding: Spacing.three, gap: 12 },
   summary: { alignItems: 'center', gap: Spacing.half, marginBottom: Spacing.two },
   average: { fontFamily: Type.display, fontSize: 46, lineHeight: 52, letterSpacing: -1 },
-  sortRow: { flexDirection: 'row', gap: Spacing.one, marginTop: Spacing.two },
-  sortChip: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Accent,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-  },
-  sortChipOn: { backgroundColor: Accent, borderColor: Accent },
-  sortTextOn: { color: AccentText },
+  sort: { alignSelf: 'stretch', marginTop: Spacing.three },
   empty: { textAlign: 'center', marginTop: Spacing.five },
 });

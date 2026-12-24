@@ -74,11 +74,11 @@ export const UserRow = memo(function UserRow({
       accessibilityLabel={`${name}, open profile`}>
       <Avatar uri={user.avatar_url} name={name} size={44} />
       <ThemedView style={styles.rowText}>
-        <ThemedText type="smallBold" numberOfLines={1}>
+        <ThemedText type="label" numberOfLines={1}>
           {name}
         </ThemedText>
         {user.username ? (
-          <ThemedText type="small">@{user.username}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">@{user.username}</ThemedText>
         ) : null}
       </ThemedView>
       {variant === 'blocked' ? (
@@ -95,8 +95,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.three,
     alignItems: 'center',
-    padding: Spacing.two,
-    borderRadius: Spacing.three,
+    padding: 12,
+    borderRadius: 24,
   },
   rowText: { flex: 1, gap: Spacing.half, backgroundColor: 'transparent' },
   unblock: {

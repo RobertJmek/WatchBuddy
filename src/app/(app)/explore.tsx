@@ -11,18 +11,21 @@ import {
   View,
 } from 'react-native';
 
+import { Ambient } from '@/components/ambient';
 import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { EmptyState } from '@/components/empty-state';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { SearchRow } from '@/components/search-row';
+import { SegmentedControl, type Segment } from '@/components/segmented-control';
 import { ShelfSkeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
 import { UserRow } from '@/components/user-row';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticTick } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
@@ -34,6 +37,12 @@ import { itemKey, useSearchLog } from '@/lib/use-search-log';
 
 const MIN_CHARS = 3;
 const DEBOUNCE_MS = 500;
+
+type Scope = 'titles' | 'people';
+const SCOPES: Segment<Scope>[] = [
+  { key: 'titles', label: 'Movies & TV' },
+  { key: 'people', label: 'People' },
+];
 
 function toPosterItem(r: SearchResult): PosterItem {
   return {
@@ -48,10 +57,12 @@ function toPosterItem(r: SearchResult): PosterItem {
 export default function SearchScreen() {
   const router = useRouter();
   const c = useTheme();
+  const barSpace = useTabBarSpace();
   const focused = useIsFocused();
 
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
+  const [scope, setScope] = useState<Scope>('titles');
   // The term the user explicitly submitted (button or the keyboard's Search
   // key). It outranks the debounced live term, which is what lets 1-2 character
   // titles ("It", "Up", "M") be searched at all. Editing the box clears it in
@@ -71,16 +82,23 @@ export default function SearchScreen() {
       if (!focused) return;
       setQuery('');
       setSubmitted('');
+      setScope('titles');
       inputRef.current?.blur();
       Keyboard.dismiss();
       trendingRef.current?.scrollTo({ y: 0, animated: true });
     });
   }, [focused]);
 
-  // A leading '@' switches to people-search; the '@' is the trigger only and
-  // the rest is the username/name query.
-  const isPeople = trimmed.startsWith('@');
-  const peopleTerm = isPeople ? trimmed.slice(1).trim() : '';
+  // People are searched from their segment, or by a leading '@', which is only
+  // the trigger: the rest is the username/name query.
+  const isPeople = scope === 'people' || trimmed.startsWith('@');
+  const peopleTerm = isPeople ? trimmed.replace(/^@/, '').trim() : '';
+  const changeScope = (next: Scope) => {
+    setScope(next);
+    // An '@' left in the box would keep the search on people.
+    if (next === 'titles') setQuery(trimmed.replace(/^@\s*/, ''));
+    setSubmitted('');
+  };
   const peopleDebounced = useDebouncedValue(peopleTerm, DEBOUNCE_MS);
 
   // Live type-ahead, unchanged: 3+ characters, settled for DEBOUNCE_MS.
@@ -91,7 +109,7 @@ export default function SearchScreen() {
   const term = submitted || liveTerm;
   const searching = !isPeople && term.length > 0;
 
-  // people: '@' alone -> hint, else live people results.
+  // people: nothing typed -> hint, else live people results.
   // titles: empty -> trending feed; 1-2 chars -> hint until submitted; else
   // results. Keyed on the *typed* length, not on `term`: the debounce window
   // must not bounce a long query back to the hint.
@@ -140,6 +158,10 @@ export default function SearchScreen() {
     enabled: isPeople && peopleDebounced.length > 0,
     placeholderData: keepPreviousData,
   });
+
+  const failed =
+    (mode === 'search' && !!search.error && !search.data) ||
+    (mode === 'people' && !!people.error && !people.data);
 
   const trending = useQuery({
     queryKey: keys.trending(),
@@ -191,6 +213,7 @@ export default function SearchScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <Ambient posterPath={trendingMovies[0]?.poster_path} />
       <TopSafeAreaView style={styles.safeArea}>
         <ThemedText type="title" style={styles.heading}>
           Search
@@ -198,6 +221,7 @@ export default function SearchScreen() {
         <View style={styles.inputRow}>
           <TextInput
             ref={inputRef}
+            accessibilityLabel="Search box"
             style={[
               styles.input,
               { color: c.text, backgroundColor: c.backgroundElement },
@@ -206,7 +230,7 @@ export default function SearchScreen() {
               // the text doesn't reflow as the spinner comes and goes.
               query.length > 0 ? styles.inputWithIcons : null,
             ]}
-            placeholder="Movies, TV, or @username"
+            placeholder={isPeople ? 'Name or username' : 'Movies and TV shows'}
             placeholderTextColor={c.textSecondary}
             autoCapitalize="none"
             autoCorrect={false}
@@ -251,12 +275,22 @@ export default function SearchScreen() {
           </View>
         </View>
 
-        {/* Errors only replace content when there's nothing cached to show. */}
-        {mode === 'search' && search.error && !search.data && (
-          <ThemedText themeColor="danger" style={styles.error}>{String(search.error)}</ThemedText>
-        )}
-        {mode === 'people' && people.error && !people.data && (
-          <ThemedText themeColor="danger" style={styles.error}>{String(people.error)}</ThemedText>
+        <View style={styles.scopes}>
+          <SegmentedControl
+            segments={SCOPES}
+            value={isPeople ? 'people' : 'titles'}
+            onChange={changeScope}
+          />
+        </View>
+
+        {/* Errors only replace content when there's nothing cached to show, and
+            never as the raw server text. */}
+        {failed && (
+          <EmptyState
+            icon="magnifyingglass"
+            title="Couldn't search"
+            hint="Check your connection and try again."
+          />
         )}
 
         {mode === 'hint' && (
@@ -267,15 +301,15 @@ export default function SearchScreen() {
 
         {mode === 'people-hint' && (
           <ThemedText style={[styles.empty, { color: c.textSecondary }]}>
-            Type a username to find people.
+            Type a name or username.
           </ThemedText>
         )}
 
-        {mode === 'people' && (
+        {mode === 'people' && !failed && (
           <FlatList
             data={people.data ?? []}
             keyExtractor={(u) => u.id}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
             keyboardShouldPersistTaps="handled"
             style={people.isFetching ? styles.dimmed : undefined}
             ListEmptyComponent={
@@ -291,11 +325,11 @@ export default function SearchScreen() {
           />
         )}
 
-        {mode === 'search' && (
+        {mode === 'search' && !failed && (
           <FlatList
             data={search.data ?? []}
             keyExtractor={(r) => `${r.media_type}-${r.tmdb_id}`}
-            contentContainerStyle={styles.list}
+            contentContainerStyle={[styles.list, { paddingBottom: barSpace }]}
             keyboardShouldPersistTaps="handled"
             style={searchBusy ? styles.dimmed : undefined}
             ListEmptyComponent={
@@ -339,7 +373,8 @@ export default function SearchScreen() {
           ) : (
             <ScrollView
               ref={trendingRef}
-              contentContainerStyle={styles.shelves}
+              style={styles.bleed}
+              contentContainerStyle={[styles.shelves, styles.inset, { paddingBottom: barSpace }]}
               keyboardShouldPersistTaps="handled">
               {trending.error != null && (
                 <ThemedText
@@ -348,12 +383,6 @@ export default function SearchScreen() {
                   Couldn’t refresh — showing saved data.
                 </ThemedText>
               )}
-              <ThemedText
-                type="small"
-                style={[styles.atHint, { color: c.textSecondary }]}>
-                Tip: start with @ to find and follow other people based on their
-                username.
-              </ThemedText>
               <PosterShelf
                 title="Hot Movies"
                 items={trendingMovies}
@@ -382,8 +411,9 @@ const styles = StyleSheet.create({
   heading: { marginTop: Spacing.three, marginBottom: Spacing.two },
   inputRow: { justifyContent: 'center' },
   input: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.three,
     paddingVertical: Spacing.three,
     fontSize: 16,
@@ -402,5 +432,8 @@ const styles = StyleSheet.create({
   list: { gap: Spacing.two, paddingVertical: Spacing.three },
   shelves: { gap: Spacing.five, paddingVertical: Spacing.three },
   empty: { textAlign: 'center', marginTop: Spacing.five },
-  error: { marginTop: Spacing.three },
+  scopes: { marginTop: Spacing.two },
+  // Out of the page's side padding: the shelves run to the screen's edges.
+  bleed: { marginHorizontal: -Spacing.three },
+  inset: { paddingHorizontal: Spacing.three },
 });

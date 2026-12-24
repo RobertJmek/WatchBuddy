@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { Ambient } from '@/components/ambient';
 import { EmptyState } from '@/components/empty-state';
 import { FilterChips } from '@/components/filter-chips';
 import { IconSymbol } from '@/components/icon-symbol';
@@ -20,12 +21,14 @@ import { ShelfSkeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TopSafeAreaView } from '@/components/top-safe-area';
-import { Spacing } from '@/constants/theme';
+import { UpNext, yourWeekOptions } from '@/components/up-next';
+import { Spacing, Type } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { getGenres } from '@/lib/genres';
 import { getLibrary, LIBRARY_STATUSES, type MyLibraryEntry } from '@/lib/library';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { openTitle } from '@/lib/navigation';
 import {
   applyFilter,
@@ -61,6 +64,7 @@ function shelfItems(
 export default function LibraryScreen() {
   const router = useRouter();
   const c = useTheme();
+  const barSpace = useTabBarSpace();
   // Deliberately no refetch-on-focus: every write that can change this list
   // already invalidates keys.library() (explore, movie-watch-bar, favorite-button,
   // library-status-bar, rating-bar, and a blanket invalidate in both importers),
@@ -74,12 +78,13 @@ export default function LibraryScreen() {
     refetch,
   } = useQuery({ queryKey: keys.library(), queryFn: getLibrary });
 
+  const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), invalidateWatches(queryClient)]);
     setRefreshing(false);
-  }, [refetch]);
+  }, [refetch, queryClient]);
 
   const { data: genres = [] } = useQuery({
     queryKey: keys.genres(),
@@ -174,6 +179,12 @@ export default function LibraryScreen() {
   }, [visible, filter, router]);
 
   const narrowed = filtered || !!term;
+  // The page takes the colour of the show in front in Up next, or of the newest
+  // title when nothing is being watched.
+  const { data: week } = useQuery(yourWeekOptions);
+  const [front, setFront] = useState<string | null>(null);
+  const ambient =
+    front ?? week?.watching[0]?.poster_path ?? entries.find((e) => e.title)?.title?.poster_path;
   const genreNames = useMemo(
     () => new Map(genres.map((g) => [g.id, g.name])),
     [genres],
@@ -195,11 +206,12 @@ export default function LibraryScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      <Ambient posterPath={ambient} />
       <TopSafeAreaView style={styles.safeArea}>
         <ThemedText type="meta" style={[styles.eyebrow, { color: c.textSecondary }]}>
           {(() => {
             const { total, shown } = counts;
-            const noun = total === 1 ? 'Title' : 'Titles';
+            const noun = total === 1 ? 'title' : 'titles';
             // Say so when you're looking at a slice — a vanished shelf is
             // otherwise indistinguishable from an emptied one.
             return narrowed && shown !== total
@@ -290,7 +302,8 @@ export default function LibraryScreen() {
         ) : (
           <ScrollView
             ref={listRef}
-            contentContainerStyle={styles.list}
+            style={styles.bleed}
+            contentContainerStyle={[styles.list, styles.inset, { paddingBottom: barSpace }]}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
@@ -328,6 +341,11 @@ export default function LibraryScreen() {
               )
             ) : (
               <>
+              {!narrowed && (
+                <View style={styles.bleed}>
+                  <UpNext side={Spacing.three} onCurrent={setFront} />
+                </View>
+              )}
               <Tip id="hold-menu" text="Hold a poster for quick actions." />
               {shelves.map((s) => (
                 <PosterShelf
@@ -361,13 +379,17 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   inputRow: { justifyContent: 'center', marginBottom: Spacing.two },
   input: {
-    borderRadius: Spacing.three,
-    paddingLeft: Spacing.three,
+    fontFamily: Type.body,
+    borderRadius: 26,
+    paddingLeft: 20,
     paddingRight: Spacing.five + Spacing.two,
     paddingVertical: Spacing.three,
     fontSize: 16,
   },
   inputClear: { position: 'absolute', right: Spacing.three },
+  // Out of the page's side padding, so what scrolls sideways reaches the screen's
+  // edges instead of being cut 16pt before them.
+  bleed: { marginHorizontal: -Spacing.three },
+  inset: { paddingHorizontal: Spacing.three },
   list: { gap: Spacing.four, paddingVertical: Spacing.two },
-  empty: { textAlign: 'center', marginTop: Spacing.five },
 });

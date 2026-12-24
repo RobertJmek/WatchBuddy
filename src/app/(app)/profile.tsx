@@ -1,30 +1,46 @@
 import { useQuery } from '@tanstack/react-query';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useFocusEffect, useIsFocused, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
+import { BarButton } from '@/components/bottom-bar';
 import { Button } from '@/components/button';
+import { Group, GroupRow } from '@/components/group';
 import { IconSymbol } from '@/components/icon-symbol';
-import { Pressable } from '@/components/pressable';
+import { PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
+import { HeroButton, HeroStatusBar } from '@/components/title-hero';
+import { PressScale } from '@/components/press-scale';
 import { ThemedText } from '@/components/themed-text';
+import { FollowCounts, Totals } from '@/components/totals';
 import { ThemedView } from '@/components/themed-view';
-import { TopSafeAreaView } from '@/components/top-safe-area';
-import { Spacing } from '@/constants/theme';
+import { PlaceholderBg, Spacing } from '@/constants/theme';
+import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
+import { plural, watchTime } from '@/lib/format';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
+import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { getMyProfile } from '@/lib/profile';
 import { pushSupported } from '@/lib/push';
 import { getFollowCounts } from '@/lib/social';
+import { getStats } from '@/lib/stats';
 import { useThemePreference } from '@/lib/theme-preference';
+import { imageUrl } from '@/lib/tmdb';
+import { getDiary } from '@/lib/watches';
 
 const THEME_LABEL = { light: 'Light', dark: 'Dark', system: 'System' } as const;
 
+/** Enough watches to find a few different posters among them. */
+const RECENT = 20;
+
 export default function ProfileScreen() {
   const { session, signOut } = useAuth();
-  const { pref, cycle } = useThemePreference();
+  const { pref, scheme, cycle } = useThemePreference();
   const c = useTheme();
+  const barSpace = useTabBarSpace();
   const router = useRouter();
 
   const myId = session?.user.id;
@@ -40,143 +56,171 @@ export default function ProfileScreen() {
     enabled: !!myId,
   });
 
+  const { data: stats, refetch: refetchStats } = useQuery({
+    queryKey: keys.stats(),
+    queryFn: () => getStats(),
+  });
+  const { data: recent, refetch: refetchRecent } = useQuery({
+    queryKey: [...keys.diary(), 'recent'],
+    queryFn: () => getDiary({ limit: RECENT }),
+  });
+
+  const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
+  const insets = useSafeAreaInsets();
+  // Android: the root stack sets the status icons, and it owns this tab's page.
+  const navigation = useNavigation();
+  const focused = useIsFocused();
+  const light = (over && focused) || scheme === 'dark';
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    navigation.getParent()?.setOptions({ statusBarStyle: light ? 'light' : 'dark' });
+  }, [navigation, light]);
+
   useFocusEffect(
     useCallback(() => {
       refetch();
       refetchCounts();
-    }, [refetch, refetchCounts]),
+      refetchStats();
+      refetchRecent();
+    }, [refetch, refetchCounts, refetchStats, refetchRecent]),
   );
+
+  const totals = stats && [
+    `${watchTime(stats.totalMinutes)} watched`,
+    plural(stats.totalMovieWatches, 'movie'),
+    plural(stats.totalEpisodeWatches, 'episode'),
+  ];
+  const last = recent?.[0];
+  const posters = [...new Set((recent ?? []).map((e) => e.posterPath))]
+    .filter((path) => path != null)
+    .slice(0, 3);
 
   // Same fallback as every other screen, never the session's email: a profile
   // without a name shows its @username, then a prompt to add one.
   const displayName = profile?.display_name?.trim();
-  const name = displayName || (profile?.username ? `@${profile.username}` : 'Add your name');
+  const name =
+    displayName || (profile?.username ? `@${profile.username}` : 'Add your name');
 
   return (
     <ThemedView style={styles.container}>
-      <TopSafeAreaView style={styles.safeArea}>
-        {/* Scrolls so a small phone or a long bio can't push Sign out under
-            the tab bar. */}
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.headingRow}>
-            <ThemedText type="title">Profile</ThemedText>
-            {/* Version, build and the policy pages. Nothing here is needed while
-                using the app, so it sits behind one tap instead of taking up the
-                bottom of this screen. */}
-            <Pressable
-              onPress={() => router.push('/about')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="About WatchBuddy">
-              <IconSymbol name="info.circle" size={22} tintColor={c.textSecondary} />
-            </Pressable>
-          </View>
-
-          <View style={styles.identity}>
-            <Avatar uri={profile?.avatar_url} name={name} size={64} />
-            <View style={styles.identityText}>
-              <ThemedText type="subtitle" numberOfLines={1}>
-                {name}
-              </ThemedText>
-              {/* Hidden when the heading above already is the @username. */}
-              {profile?.username && displayName ? (
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  @{profile.username}
-                </ThemedText>
-              ) : null}
-            </View>
-          </View>
-
-          {profile?.bio ? (
-            <ThemedText style={styles.bio}>{profile.bio}</ThemedText>
-          ) : null}
-
+      <HeroStatusBar over={over} />
+      {/* Scrolls so a small phone or a long bio can't push Sign out under the
+          tab bar. */}
+      <Animated.ScrollView
+        onScroll={scrollHandler}
+        contentContainerStyle={{ paddingBottom: barSpace }}>
+        <ProfileHero
+          avatarUri={profile?.avatar_url}
+          name={name}
+          username={displayName ? profile?.username : null}>
           {myId ? (
-            <View style={styles.counts}>
-              <Pressable
-                style={styles.countItem}
-                onPress={() =>
-                  router.push({
-                    pathname: '/user/[id]/followers',
-                    params: { id: myId },
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`${counts?.followers ?? 0} followers`}>
-                <ThemedText type="smallBold">{counts?.followers ?? 0}</ThemedText>
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  {' followers'}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={styles.countItem}
-                onPress={() =>
-                  router.push({
-                    pathname: '/user/[id]/following',
-                    params: { id: myId },
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`Following ${counts?.following ?? 0} people`}>
-                <ThemedText type="smallBold">{counts?.following ?? 0}</ThemedText>
-                <ThemedText type="small" style={{ color: c.textSecondary }}>
-                  {' following'}
-                </ThemedText>
-              </Pressable>
-            </View>
+            <FollowCounts
+              userId={myId}
+              followers={counts?.followers ?? 0}
+              following={counts?.following ?? 0}
+            />
           ) : null}
-
-          <Button
-            title="Edit Profile"
-            variant="outline"
-            onPress={() => router.push('/edit-profile')}
+        </ProfileHero>
+        {/* Version, build and the policy pages. */}
+        <View style={[styles.about, { top: insets.top + Spacing.two }]}>
+          <HeroButton
+            icon="info.circle"
+            label="About WatchBuddy"
+            onPress={() => router.push('/about')}
           />
+        </View>
 
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
-            onPress={() =>
-              myId &&
-              router.push({ pathname: '/user/[id]', params: { id: myId } })
-            }
-            accessibilityRole="button">
-            <ThemedText type="label">View my profile</ThemedText>
-            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
+        <View style={styles.content}>
+          {profile?.bio ? <ThemedText>{profile.bio}</ThemedText> : null}
+
+          <View style={styles.actions}>
+            <BarButton
+              title="Edit profile"
+              secondary
+              style={styles.action}
+              onPress={() => router.push('/edit-profile')}
+            />
+            <BarButton
+              title="View profile"
+              secondary
+              style={styles.action}
+              onPress={() =>
+                myId && router.push({ pathname: '/user/[id]', params: { id: myId } })
+              }
+            />
+          </View>
+
+          <PressScale
+            style={[styles.card, { backgroundColor: c.backgroundElement }]}
             onPress={() => router.push('/stats')}
-            accessibilityRole="button">
-            <ThemedText type="label">Statistics</ThemedText>
-            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
-            onPress={() => router.push('/diary')}
-            accessibilityRole="button">
-            <ThemedText type="label">Diary</ThemedText>
-            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-          </Pressable>
-          {pushSupported && (
-            <Pressable
-              style={[styles.link, { borderBottomColor: c.border }]}
-              onPress={() => router.push('/notification-settings')}
-              accessibilityRole="button">
-              <ThemedText type="label">Notifications</ThemedText>
-              <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-            </Pressable>
-          )}
-          <Pressable
-            style={[styles.link, { borderBottomColor: c.border }]}
-            onPress={cycle}
             accessibilityRole="button"
-            accessibilityLabel={`Theme: ${THEME_LABEL[pref]}`}
-            accessibilityHint="Cycles between light, dark and system">
-            <ThemedText type="label">Theme</ThemedText>
-            <ThemedView style={styles.value}>
-              <ThemedText type="small">{THEME_LABEL[pref]}</ThemedText>
+            accessibilityLabel={
+              totals ? `Statistics: ${totals.join(', ')}` : 'Statistics'
+            }>
+            <View style={styles.cardHeading}>
+              <ThemedText type="label">Statistics</ThemedText>
               <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
-            </ThemedView>
-          </Pressable>
+            </View>
+            {totals && (
+              <Animated.View entering={FadeIn.duration(300)}>
+                <Totals items={totals} />
+              </Animated.View>
+            )}
+          </PressScale>
+
+          <PressScale
+            style={[styles.card, styles.diary, { backgroundColor: c.backgroundElement }]}
+            onPress={() => router.push('/diary')}
+            accessibilityRole="button"
+            accessibilityLabel={last ? `Diary, last watched ${last.titleName}` : 'Diary'}>
+            {posters.length > 0 && (
+              <View style={styles.fan}>
+                {posters
+                  .map((path, i) => (
+                    <Image
+                      key={path}
+                      source={{ uri: imageUrl(path, 'w185') ?? undefined }}
+                      style={[
+                        styles.fanPoster,
+                        { left: i * 16, transform: [{ rotate: `${i * 5 - 4}deg` }] },
+                      ]}
+                      contentFit="cover"
+                      transition={200}
+                    />
+                  ))
+                  .reverse()}
+              </View>
+            )}
+            <View style={styles.cardText}>
+              <ThemedText type="label">Diary</ThemedText>
+              {last && (
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                  {last.titleName}
+                </ThemedText>
+              )}
+            </View>
+            <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
+          </PressScale>
+
+          <Group>
+            {pushSupported && (
+              <GroupRow
+                label="Notifications"
+                onPress={() => router.push('/notification-settings')}
+              />
+            )}
+            <GroupRow
+              label="Theme"
+              onPress={cycle}
+              accessibilityLabel={`Theme: ${THEME_LABEL[pref]}`}
+              accessibilityHint="Cycles between light, dark and system"
+              trailing={
+                <ThemedText type="small" themeColor="textSecondary">
+                  {THEME_LABEL[pref]}
+                </ThemedText>
+              }
+            />
+          </Group>
 
           <Button
             title="Sign out"
@@ -184,50 +228,34 @@ export default function ProfileScreen() {
             style={{ marginTop: Spacing.two }}
             onPress={signOut}
           />
-        </ScrollView>
-      </TopSafeAreaView>
+        </View>
+      </Animated.ScrollView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  safeArea: { flex: 1 },
-  content: {
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.four,
-    gap: Spacing.three,
-  },
-  // The top margin lives on the row, not on the title: with it on the child,
-  // `alignItems: center` would measure the title's margin box and sit the ⓘ
-  // above the text it belongs beside.
-  headingRow: {
+  about: { position: 'absolute', right: Spacing.two },
+  content: { padding: Spacing.three, gap: Spacing.three },
+  actions: { flexDirection: 'row', gap: Spacing.two },
+  action: { flex: 1 },
+  card: { borderRadius: 28, padding: 20, gap: Spacing.three },
+  cardHeading: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: Spacing.three,
-  },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  identityText: { flex: 1, gap: Spacing.half },
-  bio: { lineHeight: 21 },
-  counts: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.three,
   },
-  countItem: { flexDirection: 'row', alignItems: 'center' },
-  link: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.three,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  diary: { flexDirection: 'row', alignItems: 'center' },
+  // Wide enough for three posters fanned out, 16pt apart.
+  fan: { width: 88, height: 78 },
+  fanPoster: {
+    position: 'absolute',
+    top: 3,
+    width: 48,
+    height: 72,
+    borderRadius: 8,
+    backgroundColor: PlaceholderBg,
   },
-  value: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
+  cardText: { flex: 1, gap: Spacing.half },
 });

@@ -60,13 +60,6 @@ export async function getYourWeek(): Promise<YourWeek> {
   return parseYourWeek(data);
 }
 
-/** "4h 20m", "45m", "0m". */
-export function formatWeekTime(minutes: number) {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
-}
-
 /** "Dec 7 – Dec 13": the Monday the week started and the Sunday it ends. */
 export function weekRange(from: string) {
   const start = new Date(from);

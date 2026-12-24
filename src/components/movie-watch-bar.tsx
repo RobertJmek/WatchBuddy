@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
 import { Accent, AccentText, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import {
   getMovieWatches,
   logMovieWatch,
@@ -14,35 +16,49 @@ import {
   type MovieWatch,
 } from '@/lib/watches';
 
-const ACTIVE = Accent;
-
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString();
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  });
 }
 
-/** The log button, with a spinner beside it while a write is in flight. */
+/** The log button. Dimmed, with a spinner in it, while a write is in flight. */
 export function WatchButton({
   label,
+  accessibilityLabel = label,
+  quiet,
   busy,
   onPress,
 }: {
   label: string;
+  accessibilityLabel?: string;
+  /** Neutral instead of teal: another button above it is the main one. */
+  quiet?: boolean;
   busy: boolean;
   onPress: () => void;
 }) {
+  const c = useTheme();
+  const color = quiet ? c.text : AccentText;
   return (
-    <View style={styles.row}>
-      <Pressable
-        style={[styles.button, busy && styles.buttonBusy]}
-        onPress={onPress}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: busy, busy }}>
-        <ThemedText style={styles.buttonText}>＋ {label}</ThemedText>
-      </Pressable>
-      {busy && <ActivityIndicator />}
-    </View>
+    <PressScale
+      style={[
+        styles.button,
+        { backgroundColor: quiet ? c.backgroundElement : Accent },
+        busy && styles.buttonBusy,
+      ]}
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: busy, busy }}>
+      <ThemedText type="label" numberOfLines={1} style={{ color }}>
+        ＋ {label}
+      </ThemedText>
+      {busy && <ActivityIndicator color={color} style={styles.spinner} />}
+    </PressScale>
   );
 }
 
@@ -81,7 +97,17 @@ export function WatchSummary({
   );
 }
 
-export function MovieWatchBar({ titleId }: { titleId: string }) {
+export function MovieWatchBar({
+  titleId,
+  beside,
+  below,
+}: {
+  titleId: string;
+  /** Shares the button's row (the status). */
+  beside?: ReactNode;
+  /** Right under that row (the status menu). */
+  below?: ReactNode;
+}) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
 
@@ -96,8 +122,7 @@ export function MovieWatchBar({ titleId }: { titleId: string }) {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: key });
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
+    void invalidateWatches(queryClient);
     // logMovieWatch also promotes the title to Completed — refresh the status
     // chips on this screen and the Library list so both reflect it.
     queryClient.invalidateQueries({ queryKey: keys.libraryStatus(titleId) });
@@ -145,7 +170,11 @@ export function MovieWatchBar({ titleId }: { titleId: string }) {
 
   return (
     <View style={styles.container}>
-      <WatchButton label="Log watch" busy={busy} onPress={log} />
+      <View style={styles.actions}>
+        <WatchButton label="Log watch" busy={busy} onPress={log} />
+        {beside}
+      </View>
+      {below}
       <WatchSummary
         count={watches.length}
         lastAt={watches[0]?.watched_at ?? null}
@@ -158,15 +187,17 @@ export function MovieWatchBar({ titleId }: { titleId: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { gap: Spacing.two },
+  container: { gap: 12 },
+  actions: { flexDirection: 'row', gap: Spacing.two },
+  spinner: { position: 'absolute', right: Spacing.three },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   button: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-    backgroundColor: ACTIVE,
+    flexGrow: 3,
+    minHeight: 50,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   buttonBusy: { opacity: 0.6 },
-  buttonText: { color: AccentText, fontWeight: '600' },
 });

@@ -41,7 +41,10 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   in the box.
 - **Hot this week** — trending movies and TV shown by default on the Search tab as horizontal
   poster shelves; tap a shelf header to browse the whole feed as a grid.
-- **People search:** type `@` to find other users by username or name, and follow them.
+- **People search:** the *People* segment (or a leading `@`) finds other users by username or
+  name, so you can follow them.
+- **Up next** — the Library opens on the next episode of every show you're watching, with a
+  one-tap log and undo.
 - Full **title detail** — poster, overview, TMDB / IMDb / WatchBuddy ratings, and seasons/episodes.
 
 ### Track
@@ -117,7 +120,7 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   beside the TMDB/IMDb badges.
 - **Community reviews** — read everyone's written reviews on a title, with **people you follow
   surfaced first**; preview on the detail screen and a full `See all` reviews screen.
-- **Report and block** — every review, reply and profile has a **⋯** menu with **Report**
+- **Report and block** — hold a review or reply, or tap **⋯** on a profile, for **Report**
   (spam, harassment, spoilers or other; the item disappears for you at once) and **Block**.
   A block is **mutual**: you stop seeing each other's reviews, replies, likes and activity,
   you stop following each other, and neither of you can follow, reply to or like the other.

@@ -6,10 +6,10 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PressScale } from '@/components/press-scale';
+import { BarButton } from '@/components/bottom-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, PlaceholderBg, Spacing } from '@/constants/theme';
+import { PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticTick } from '@/lib/haptics';
 import { markWelcomeSeen } from '@/lib/onboarding';
@@ -81,16 +81,14 @@ export default function WelcomeScreen() {
       <Animated.View
         entering={rise(1)}
         style={[styles.bottom, { paddingBottom: bottomGap }]}>
-        <PressScale
-          style={styles.button}
+        <BarButton
+          title="Get started"
           onPress={() => {
             hapticTick();
             // Drops this screen from the stack; the root layout lands on sign-in.
             markWelcomeSeen();
           }}
-          accessibilityRole="button">
-          <ThemedText style={styles.buttonText}>Get started</ThemedText>
-        </PressScale>
+        />
       </Animated.View>
     </ThemedView>
   );
@@ -145,16 +143,9 @@ const styles = StyleSheet.create({
   wall: { flexShrink: 1, overflow: 'hidden', gap: GAP },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 32 },
   row: { flexDirection: 'row', gap: GAP },
-  poster: { width: POSTER_W, height: POSTER_H, borderRadius: Spacing.two },
+  poster: { width: POSTER_W, height: POSTER_H, borderRadius: 14 },
   // Same measures as a tutorial card: 24pt sides, 12pt inside the group.
   intro: { flex: 1, paddingHorizontal: Spacing.four, paddingTop: Spacing.five, gap: 12 },
   body: { fontSize: 17, lineHeight: 26 },
   bottom: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two },
-  button: {
-    backgroundColor: Accent,
-    borderRadius: Spacing.three,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-  },
-  buttonText: { color: AccentText, fontWeight: '700', fontSize: 16 },
 });

@@ -312,3 +312,17 @@ export async function fetchAllEpisodes(
   const fetched = await Promise.all(missing.map((n) => fetchSeason(tmdbId, n)));
   return [...freshBySeason.values(), ...fetched].flat();
 }
+
+/** A title already in the catalog, by our own id. */
+export async function getTitleById(id: string) {
+  const { data, error } = await supabase
+    .from('titles')
+    .select('tmdb_id, media_type, title, poster_path, release_date')
+    .eq('id', id)
+    .single();
+  if (error) throw error;
+  return data as Pick<
+    TitleRow,
+    'tmdb_id' | 'media_type' | 'title' | 'poster_path' | 'release_date'
+  >;
+}
