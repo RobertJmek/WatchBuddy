@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { StatusControl, TitleActions } from '@/components/title-actions';
 import * as haptics from '@/lib/haptics';
 import * as library from '@/lib/library';
+import { fetchAllEpisodes } from '@/lib/tmdb';
 import * as watches from '@/lib/watches';
 import { getYourWeek, type UpNext } from '@/lib/your-week';
 
@@ -24,9 +25,10 @@ jest.mock('@/lib/watches', () => ({
   logEpisodeWatch: jest.fn(() => Promise.resolve()),
   removeOneEpisodeWatch: jest.fn(() => Promise.resolve()),
   getEpisodeWatchCounts: jest.fn(() => Promise.resolve(new Map())),
+  logManyEpisodeWatches: jest.fn(() => Promise.resolve([])),
   getLastEpisodeWatchAt: jest.fn(() => Promise.resolve(null)),
 }));
-jest.mock('@/lib/tmdb', () => ({ ...jest.requireActual('@/lib/tmdb'), fetchAllEpisodes: () => Promise.resolve([]) }));
+jest.mock('@/lib/tmdb', () => ({ ...jest.requireActual('@/lib/tmdb'), fetchAllEpisodes: jest.fn(() => Promise.resolve([])) }));
 jest.mock('@/lib/your-week', () => ({ ...jest.requireActual('@/lib/your-week'), getYourWeek: jest.fn() }));
 
 const next = (n: number): UpNext => ({
@@ -39,13 +41,17 @@ const season = { id: 's1', season_number: 1, name: null, episode_count: 10 } as 
 
 async function open(status: library.LibraryStatus | null, mediaType: 'movie' | 'tv' = 'movie') {
   jest.mocked(library.getLibraryStatus).mockResolvedValue(status);
-  renderApp(<TitleActions titleId="t1" tmdbId={1} mediaType={mediaType} seasons={mediaType === 'tv' ? [season] : []} />);
+  renderApp(<TitleActions name="Game of Thrones" titleId="t1" tmdbId={1} mediaType={mediaType} seasons={mediaType === 'tv' ? [season] : []} />);
   await screen.findByLabelText(/^Status: /);
   await act(async () => {});
 }
 const openMenu = () => fireEvent.press(screen.getByLabelText(/^Status: /));
 
-beforeEach(() => week([]));
+beforeEach(() => {
+  week([]);
+  jest.mocked(fetchAllEpisodes).mockResolvedValue([]);
+  jest.mocked(watches.getEpisodeWatchCounts).mockResolvedValue(new Map());
+});
 afterEach(() => jest.clearAllMocks());
 
 it('shows the status, and every status is one tap away once it is opened', async () => {
@@ -127,6 +133,37 @@ it('offers the next episode of a show being watched, with Undo, and keeps Log wh
   week([next(5)]);
   fireEvent.press(screen.getByLabelText('Undo logging S1 E5 of Game of Thrones'));
   await waitFor(() => expect(watches.removeOneEpisodeWatch).toHaveBeenCalledWith('e5'));
+});
+
+it('still offers Undo after the last episode there is', async () => {
+  week([next(5)]);
+  await open('watching', 'tv');
+  const button = await screen.findByLabelText('Log S1 E5 of Game of Thrones');
+  week([]);
+  fireEvent.press(button);
+  await waitFor(() => expect(screen.queryByLabelText(/^Log S1/)).toBeNull());
+  fireEvent.press(screen.getByLabelText('Undo logging S1 E5 of Game of Thrones'));
+  await waitFor(() => expect(watches.removeOneEpisodeWatch).toHaveBeenCalledWith('e5'));
+});
+
+it('stops offering the next episode once the whole series is logged', async () => {
+  week([next(5)]);
+  jest.mocked(fetchAllEpisodes).mockResolvedValue([{ id: 'e5', season_number: 1, episode_number: 5, air_date: '2011-01-01' }] as never);
+  await open('watching', 'tv');
+  await screen.findByLabelText('Log S1 E5 of Game of Thrones');
+  week([]);
+  await act(async () => fireEvent.press(screen.getByLabelText('Log whole series')));
+  await waitFor(() => expect(screen.queryByLabelText(/^Log S1/)).toBeNull(), { timeout: 4000 });
+});
+
+it('knows the next episode of a show the weekly list leaves out', async () => {
+  const ep = (n: number, air_date = '2011-01-01') => ({ id: `e${n}`, season_number: 1, episode_number: n, air_date });
+  jest.mocked(fetchAllEpisodes).mockResolvedValue([ep(1), ep(2), ep(3), ep(4, '2999-01-01')] as never);
+  jest.mocked(watches.getEpisodeWatchCounts).mockResolvedValue(new Map([['e2', 1]]));
+  jest.mocked(watches.getLastEpisodeWatchAt).mockResolvedValue('2026-12-01');
+  await open('watching', 'tv');
+  // After the furthest one watched, not the gap before it: the server's rule.
+  expect(await screen.findByLabelText('Log S1 E3 of Game of Thrones')).toBeTruthy();
 });
 
 it('a show that is not being watched only offers the whole series', async () => {

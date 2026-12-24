@@ -23,16 +23,27 @@ prototype and asked that no existing gesture, animation or haptic change.
   `useTabBarSpace()`.
 - **Ambient colour**: the front poster, blurred, behind the top of each tab. Its
   veil (80 % dark, 85 % light) is what keeps text at 4.5:1 over any art.
-- **Buttons are capsules**; cards are 24–28pt. Fields stay 16pt.
+- **Buttons and fields are capsules**, cards 24–28pt, posters 14pt. Rows that belong
+  together sit in one card (`components/group.tsx`); what comes up over a page is a
+  `Sheet`, whose dimmed area is a sibling of the card, so a screen reader reaches
+  inside it. No uppercase labels.
 - **Diary**: one card per day; a show whose seasons were logged on one day is a
   stack that opens in place.
 - **Up next** sits on top of the Library, shared with Your week and the title page
   (`useEpisodeLog`). Cards keep their place after a log; the server's order would
   pull the logged one out from under the finger.
-- **Title page**: the poster whole, the text below it, then one row: log the next
-  episode (or the movie) and the status, which opens into a menu in place.
-  Tapping the current status no longer removes the title; Remove from library is
-  its own row. The rating card's number grows with the score.
+- **Title page**: the still fades into the page, with the poster, the name, the
+  length and each score in its own chip on it. (The whole poster with plain text
+  below was tried first; Robert found the scores and seasons no longer stood out.)
+  Then one row: log the next episode (or the movie) and the status, which opens
+  into a menu in place. Tapping the current status no longer removes the title;
+  Remove from library is its own row. The rating card's number grows with the score.
+- **Progress** ("46 of 62") on Up next, the title, each season and the season page,
+  Specials left out. It is counted from tables every build already reads.
+- **Season page**: Log on each episode, − ✓ + once watched, and a pinned button that
+  logs what is left (everything aired, when none or all of it is watched).
+- **Reviews**: the score large, like and reply as buttons. A thread names its title.
+- **Statistics**: watch time first, then one chart per question.
 - **Search** has Movies & TV | People. A leading `@` still means people.
 - **Tests**: Jest + React Native Testing Library, in CI. They lock the rating drag,
   swipes, haptics and tab behaviour as they were before the redesign.
@@ -41,8 +52,7 @@ prototype and asked that no existing gesture, animation or haptic change.
 
 - The poster zooming into the title page (`Link.AppleZoom`): iOS 18+ only, and it
   replaces the slide-up and pull-to-close this redesign had to preserve.
-- "N episodes left" on Up next and "People you may know" in the Feed: both were in
-  the prototype and neither has data behind it. They need a new RPC.
+- "People you may know" in the Feed: it has no data behind it and needs a new RPC.
 
 ## Consequences
 

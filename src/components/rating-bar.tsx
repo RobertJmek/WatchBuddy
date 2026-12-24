@@ -1,14 +1,7 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -38,8 +31,6 @@ const VALUES = Array.from({ length: 10 }, (_, i) => i + 1);
 /** Matches the app's standard press spring (see `press-scale.tsx`). */
 const SPRING = { damping: 20, stiffness: 300 };
 const BUBBLE = 40;
-/** Matches the server's limit (migration 0021). */
-const REVIEW_MAX = 2000;
 
 /**
  * One number on the scale. The whole cell is `flex: 1` so the ten cells divide
@@ -126,8 +117,6 @@ export function RatingBar({
   const queryClient = useQueryClient();
   const router = useRouter();
   const c = useTheme();
-  const textColor = c.text;
-  const borderColor = c.border;
 
   // A query, not local state: the title screen stays mounted under the review
   // thread, and a copy loaded once here would write an edited or deleted review
@@ -143,9 +132,13 @@ export function RatingBar({
   const likeCount = rating?.likeCount ?? 0;
   const ratingId = rating?.id ?? null;
 
-  const [draft, setDraft] = useState(''); // edit buffer
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
+  // Written on its own page; what was left unsaved there is offered again here.
+  const { data: draft } = useQuery<string | null>({
+    queryKey: keys.reviewDraft(titleId),
+    queryFn: skipToken,
+  });
+  const write = () =>
+    router.push({ pathname: '/write-review', params: { titleId, type: entityType } });
 
   // Drag-to-rate: the row's measured width turns a finger's x into a value.
   const [rowWidth, setRowWidth] = useState(0);
@@ -227,7 +220,6 @@ export function RatingBar({
       : { id: ratingId ?? '', value: n, review: rating?.review ?? null, likeCount };
     queryClient.setQueryData(ratingKey, optimistic);
     if (clear) {
-      setEditing(false);
       hapticUndo();
     } else if (opts?.fromDrag) {
       hapticSuccess(); // the drag already ticked its way here; this is the landing
@@ -239,7 +231,8 @@ export function RatingBar({
       else await setRating(entityType, titleId, n, review);
       queryClient.invalidateQueries({ queryKey: ratingKey });
       // The thread shows the score as well; don't let it keep an old one.
-      if (ratingId) queryClient.invalidateQueries({ queryKey: keys.reviewThread(ratingId) });
+      if (ratingId)
+        queryClient.invalidateQueries({ queryKey: keys.reviewThread(ratingId) });
       queryClient.invalidateQueries({ queryKey: keys.stats() });
       queryClient.invalidateQueries({ queryKey: keys.titleRatings(titleId) });
       queryClient.invalidateQueries({ queryKey: keys.ratingsBy() });
@@ -254,32 +247,6 @@ export function RatingBar({
     } catch {
       queryClient.setQueryData(ratingKey, previous);
       hapticFailure();
-    }
-  }
-
-  function startEditing() {
-    setDraft(review);
-    setEditing(true);
-  }
-
-  async function saveReview() {
-    if (value == null || saving) return;
-    setSaving(true);
-    try {
-      await setRating(entityType, titleId, value, draft);
-      const text = draft.trim() || null;
-      queryClient.setQueryData<Rating | null>(ratingKey, (r) =>
-        r ? { ...r, review: text } : r,
-      );
-      setEditing(false);
-      queryClient.invalidateQueries({ queryKey: ratingKey });
-      queryClient.invalidateQueries({ queryKey: keys.titleRatings(titleId) });
-      queryClient.invalidateQueries({ queryKey: keys.ratingsBy() });
-      hapticSuccess();
-    } catch {
-      hapticFailure();
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -316,7 +283,8 @@ export function RatingBar({
   const shown = hovered ?? value;
 
   return (
-    <View style={[styles.container, styles.card, { backgroundColor: c.backgroundElement }]}>
+    <View
+      style={[styles.container, styles.card, { backgroundColor: c.backgroundElement }]}>
       <View
         style={styles.heading}
         accessible
@@ -365,53 +333,14 @@ export function RatingBar({
       <ImpliedWatchNote note={implied.note} onUndo={implied.undo} />
 
       {value != null &&
-        (editing ? (
-          <>
-            <TextInput
-              style={[
-                styles.review,
-                {
-                  color: textColor,
-                  borderColor,
-                  backgroundColor: c.background,
-                },
-              ]}
-              placeholder="Write a review…"
-              placeholderTextColor={c.textSecondary}
-              maxLength={REVIEW_MAX}
-              autoFocus
-              multiline
-              value={draft}
-              onChangeText={setDraft}
-            />
-            <View style={styles.actions}>
-              <Pressable
-                style={[styles.saveBtn, saving && styles.busy]}
-                onPress={saveReview}
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: saving, busy: saving }}>
-                <ThemedText type="smallBold" style={{ color: AccentText }}>
-                  Save
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                onPress={() => setEditing(false)}
-                disabled={saving}
-                hitSlop={12}
-                accessibilityRole="button">
-                <ThemedText type="smallBold" themeColor="textSecondary">Cancel</ThemedText>
-              </Pressable>
-            </View>
-          </>
-        ) : review ? (
+        (review ? (
           <Pressable
             style={({ pressed }) => [
               styles.reviewCard,
               { backgroundColor: c.backgroundSelected },
               pressed && styles.busy,
             ]}
-            onPress={startEditing}
+            onPress={write}
             accessibilityRole="button"
             accessibilityHint="Edits your review">
             <ThemedText type="smallBold" themeColor="textSecondary">
@@ -440,11 +369,7 @@ export function RatingBar({
                   accessibilityRole="button"
                   accessibilityLabel={`${likeCount} likes`}
                   accessibilityHint="Opens the list of people who liked this">
-                  <IconSymbol
-                    name="heart"
-                    size={13}
-                    tintColor={c.textSecondary}
-                  />
+                  <IconSymbol name="heart" size={13} tintColor={c.textSecondary} />
                   <ThemedText type="small" style={{ color: c.textSecondary }}>
                     {likeCount}
                   </ThemedText>
@@ -454,11 +379,13 @@ export function RatingBar({
           </Pressable>
         ) : (
           <Pressable
-            onPress={startEditing}
+            onPress={write}
             style={[styles.write, { backgroundColor: c.backgroundSelected }]}
             accessibilityRole="button">
             <IconSymbol name="pencil" size={16} tintColor={c.text} />
-            <ThemedText type="smallBold">Write a review</ThemedText>
+            <ThemedText type="smallBold">
+              {draft ? 'Finish your review' : 'Write a review'}
+            </ThemedText>
           </Pressable>
         ))}
     </View>
@@ -513,13 +440,6 @@ const styles = StyleSheet.create({
   numOn: { backgroundColor: ACTIVE },
   numSelected: { borderWidth: 2, borderColor: AccentText },
   numTextOn: { color: AccentText },
-  review: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: Spacing.three,
-    minHeight: 96,
-    textAlignVertical: 'top',
-  },
   reviewCard: {
     borderRadius: 18,
     padding: Spacing.three,
@@ -537,14 +457,6 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
   },
   actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  saveBtn: {
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    minHeight: 40,
-    paddingHorizontal: 20,
-    borderRadius: 999,
-    backgroundColor: ACTIVE,
-  },
   busy: { opacity: 0.6 },
   write: {
     minHeight: 44,

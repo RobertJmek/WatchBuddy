@@ -10,7 +10,8 @@ import * as watches from '@/lib/watches';
 
 import { renderApp } from './helpers';
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/lib/haptics');
 jest.mock('@/lib/ratings', () => ({
   ...jest.requireActual('@/lib/ratings'),
@@ -119,4 +120,13 @@ it('says the rating in one large number that follows the finger', async () => {
     ]),
   );
   expect(await screen.findByLabelText('Your rating: 10 out of 10')).toBeTruthy();
+});
+
+it('writes the review on its own page', async () => {
+  await open(rated(7));
+  fireEvent.press(screen.getByText('Write a review'));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/write-review',
+    params: { titleId: 't1', type: 'movie' },
+  });
 });

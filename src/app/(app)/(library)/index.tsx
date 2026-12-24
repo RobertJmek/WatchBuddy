@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -28,7 +28,7 @@ import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { getGenres } from '@/lib/genres';
 import { getLibrary, LIBRARY_STATUSES, type MyLibraryEntry } from '@/lib/library';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { openTitle } from '@/lib/navigation';
 import {
   applyFilter,
@@ -78,12 +78,13 @@ export default function LibraryScreen() {
     refetch,
   } = useQuery({ queryKey: keys.library(), queryFn: getLibrary });
 
+  const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([refetch(), invalidateWatches(queryClient)]);
     setRefreshing(false);
-  }, [refetch]);
+  }, [refetch, queryClient]);
 
   const { data: genres = [] } = useQuery({
     queryKey: keys.genres(),
@@ -391,5 +392,4 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -Spacing.three },
   inset: { paddingHorizontal: Spacing.three },
   list: { gap: Spacing.four, paddingVertical: Spacing.two },
-  empty: { textAlign: 'center', marginTop: Spacing.five },
 });

@@ -11,6 +11,7 @@ import { renderApp } from './helpers';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => mockRouter,
   useFocusEffect: () => {},
   Stack: { Screen: () => null },
@@ -48,6 +49,16 @@ it.each([
   await waitFor(() => expect(saveProfile).toHaveBeenCalledWith(saved, null));
   expect(hapticSuccess).toHaveBeenCalled();
   await act(async () => {});
+});
+
+it('shows your profile as friends will see it, while you type', async () => {
+  renderApp(<EditProfileScreen />);
+  expect(await screen.findByRole('header', { name: 'Robert' })).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Name'), 'Rob');
+  expect(screen.getByRole('header', { name: 'Rob' })).toBeTruthy();
+  fireEvent.changeText(screen.getByLabelText('Username'), 'robby');
+  expect(screen.getByText('@robby')).toBeTruthy();
+  expect(screen.getByLabelText('Choose a photo')).toBeTruthy();
 });
 
 it('refuses a username that is too short', async () => {

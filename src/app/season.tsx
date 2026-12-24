@@ -1,10 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { FlatList, StyleSheet, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
+import { AmbientPage } from '@/components/ambient';
 import { BarButton, BottomBar } from '@/components/bottom-bar';
 import { IconSymbol } from '@/components/icon-symbol';
 import { PressScale } from '@/components/press-scale';
@@ -13,13 +14,12 @@ import { Progress } from '@/components/progress';
 import { RowSkeletonList } from '@/components/skeleton';
 import { SwipeToLogRow } from '@/components/swipe-to-log-row';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, Spacing } from '@/constants/theme';
+import { Accent, AccentText, PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticTick, hapticUndo } from '@/lib/haptics';
 import { calendarDate } from '@/lib/stats';
-import { fetchSeason, imageUrl, type EpisodeRow } from '@/lib/tmdb';
-import { keys } from '@/lib/keys';
+import { fetchSeason, imageUrl, titleQueryOptions, type EpisodeRow } from '@/lib/tmdb';
+import { invalidateWatches } from '@/lib/keys';
 import {
   airedOnly,
   getEpisodeWatchCounts,
@@ -56,10 +56,12 @@ export default function SeasonScreen() {
   const [episodes, setEpisodes] = useState<EpisodeRow[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
-  function invalidateWatchData() {
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
-  }
+  // On the device already: the show's page is where this one opens from.
+  const { data: detail } = useQuery(titleQueryOptions(Number(tmdbId), 'tv'));
+  const poster =
+    detail?.seasons.find((s) => s.season_number === Number(seasonNumber))?.poster_path ??
+    detail?.title.poster_path;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [seasonBusy, setSeasonBusy] = useState(false);
@@ -96,7 +98,7 @@ export default function SeasonScreen() {
     hapticTick();
     try {
       await logEpisodeWatch(ep.id, ep.title_id);
-      invalidateWatchData();
+      invalidateWatches(queryClient);
     } catch {
       bump(ep.id, -1);
       hapticFailure();
@@ -109,7 +111,7 @@ export default function SeasonScreen() {
     hapticUndo();
     try {
       await removeOneEpisodeWatch(ep.id);
-      invalidateWatchData();
+      invalidateWatches(queryClient);
     } catch {
       bump(ep.id, +1);
       hapticFailure();
@@ -139,10 +141,8 @@ export default function SeasonScreen() {
       return next;
     });
     try {
-      await logManyEpisodeWatches(
-        batch.map((e) => ({ id: e.id, title_id: e.title_id })),
-      );
-      invalidateWatchData();
+      await logManyEpisodeWatches(batch.map((e) => ({ id: e.id, title_id: e.title_id })));
+      invalidateWatches(queryClient);
     } catch {
       setCounts((c) => {
         const next = { ...c };
@@ -159,24 +159,31 @@ export default function SeasonScreen() {
   const watchedCount = episodes.filter((e) => (counts[e.id] ?? 0) > 0).length;
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: name ?? 'Season' }} />
+    <AmbientPage posterPath={poster} options={{ title: name ?? 'Season' }}>
       {loading ? (
         <RowSkeletonList />
       ) : error ? (
-        <ThemedText themeColor="danger" style={styles.error}>{error}</ThemedText>
+        <ThemedText themeColor="danger" style={styles.error}>
+          {error}
+        </ThemedText>
       ) : (
         <>
           <View style={styles.header}>
-            <View style={styles.headerLine}>
-              <ThemedText themeColor="textSecondary" numberOfLines={1} style={styles.show}>
-                {show}
+            <Image
+              style={styles.poster}
+              source={{ uri: imageUrl(poster ?? null, 'w185') ?? undefined }}
+              contentFit="cover"
+              transition={150}
+            />
+            <View style={styles.about}>
+              <ThemedText type="subtitle" numberOfLines={2}>
+                {show ?? detail?.title.title}
               </ThemedText>
-              <ThemedText type="label">
-                {`${watchedCount} of ${episodes.length}`}
+              <ThemedText type="small" themeColor="textSecondary">
+                {`${watchedCount} of ${episodes.length} episodes`}
               </ThemedText>
+              <Progress share={episodes.length ? watchedCount / episodes.length : 0} />
             </View>
-            <Progress share={episodes.length ? watchedCount / episodes.length : 0} />
           </View>
           <FlatList
             data={episodes}
@@ -205,7 +212,7 @@ export default function SeasonScreen() {
           </BottomBar>
         </>
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
@@ -244,10 +251,17 @@ function Episode({
   };
   return (
     // An opaque row background keeps the reveal from bleeding through.
-    <SwipeToLogRow onLog={onLog} logLabel="Log episode" onUndo={seen ? onUndo : undefined}>
-      <View style={[styles.row, { backgroundColor: c.background }]}>
+    <SwipeToLogRow
+      onLog={onLog}
+      logLabel="Log episode"
+      onUndo={seen ? onUndo : undefined}>
+      <View style={[styles.row, { backgroundColor: c.backgroundElement }]}>
         <Image
-          style={[styles.still, { backgroundColor: c.backgroundElement }, seen && styles.seen]}
+          style={[
+            styles.still,
+            { backgroundColor: c.backgroundSelected },
+            seen && styles.seen,
+          ]}
           source={{ uri: imageUrl(ep.still_path, 'w300') ?? undefined }}
           contentFit="cover"
           transition={150}
@@ -266,7 +280,7 @@ function Episode({
         {seen ? (
           <Animated.View
             entering={ZoomIn.springify().damping(18).stiffness(260)}
-            style={[styles.stepper, { backgroundColor: c.backgroundElement }]}>
+            style={[styles.stepper, { backgroundColor: c.backgroundSelected }]}>
             <Pressable
               onPress={onUndo}
               style={styles.step}
@@ -304,7 +318,10 @@ function Episode({
           <PressScale
             onPress={onLog}
             hitSlop={6}
-            style={[styles.log, { backgroundColor: next ? Accent : c.backgroundSelected }]}
+            style={[
+              styles.log,
+              { backgroundColor: next ? Accent : c.backgroundSelected },
+            ]}
             accessibilityRole="button"
             accessibilityLabel={`Log episode ${num}${ep.name ? `, ${ep.name}` : ''}`}
             {...actions}>
@@ -319,13 +336,28 @@ function Episode({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { paddingHorizontal: Spacing.three, paddingVertical: 12, gap: Spacing.two },
-  headerLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  show: { flex: 1 },
-  list: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.three },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  still: { width: 112, height: 63, borderRadius: 14 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+  },
+  poster: { width: 64, height: 96, borderRadius: 14, backgroundColor: PlaceholderBg },
+  about: { flex: 1, gap: Spacing.two },
+  list: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    gap: Spacing.three,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: 24,
+  },
+  still: { width: 104, height: 60, borderRadius: 14 },
   seen: { opacity: 0.55 },
   rowText: { flex: 1, gap: Spacing.half },
   log: {

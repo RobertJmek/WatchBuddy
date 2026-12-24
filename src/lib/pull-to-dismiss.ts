@@ -28,9 +28,13 @@ import { scheduleOnRN } from 'react-native-worklets';
 const PULL_DISTANCE = 80;
 const IS_IOS = Platform.OS === 'ios';
 
-export function usePullToDismiss(onDismiss: () => void) {
+/** `over`: still within `heroHeight` of the top, i.e. the hero is under the status bar.
+ * A page that only needs that passes no `onDismiss`. */
+export function usePullToDismiss(onDismiss: (() => void) | null, heroHeight = 0) {
   const [atTop, setAtTop] = useState(true);
   const lastAtTop = useSharedValue(true);
+  const [over, setOver] = useState(true);
+  const lastOver = useSharedValue(true);
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (e) => {
       // `<= 1`, not `=== 0`: a content inset can leave the resting offset a
@@ -40,15 +44,20 @@ export function usePullToDismiss(onDismiss: () => void) {
         lastAtTop.value = top;
         scheduleOnRN(setAtTop, top);
       }
+      const hero = e.contentOffset.y <= heroHeight;
+      if (hero !== lastOver.value) {
+        lastOver.value = hero;
+        scheduleOnRN(setOver, hero);
+      }
     },
     onEndDrag: (e) => {
-      if (!IS_IOS) return;
+      if (!IS_IOS || !onDismiss) return;
       // The resting top is `-contentInset.top`, not 0, when the scroll view
       // adjusts for a header or a keyboard inset.
       if (e.contentOffset.y + (e.contentInset?.top ?? 0) <= -PULL_DISTANCE) {
         scheduleOnRN(onDismiss);
       }
     },
-  }, [onDismiss]);
-  return { scrollHandler, atTop };
+  }, [onDismiss, heroHeight]);
+  return { scrollHandler, atTop, over };
 }

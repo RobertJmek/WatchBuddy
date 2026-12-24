@@ -30,6 +30,10 @@ const GLYPHS = {
   bookmark: 'bookmark',
   star: 'star',
   'square.and.arrow.up': 'share',
+  'doc.on.doc': 'copy',
+  trash: 'trash-2',
+  flag: 'flag',
+  nosign: 'slash',
 } as const;
 
 export type IconName = keyof typeof GLYPHS | 'books.vertical';

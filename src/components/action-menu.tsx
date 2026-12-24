@@ -1,14 +1,20 @@
 import { useCallback, useState, type ReactElement } from 'react';
 import { ActionSheetIOS, Platform, StyleSheet, View } from 'react-native';
 
+import type { IconName } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { Sheet } from '@/components/sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-/** One row of a ⋯ menu. */
-export type MenuAction = { label: string; destructive?: boolean; run: () => void };
+/** One row of a menu. The icon shows in the hold menu only. */
+export type MenuAction = {
+  label: string;
+  icon?: IconName;
+  destructive?: boolean;
+  run: () => void;
+};
 
 /**
  * The app's ⋯ menu: a native action sheet on iOS, a themed bottom-sheet `Modal`

@@ -1,14 +1,13 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { ImportBusy, ImportRunning, useImportRun } from '@/components/import-steps';
 import { BarButton, BottomBar } from '@/components/bottom-bar';
 import { Intro } from '@/components/intro';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess } from '@/lib/haptics';
@@ -112,8 +111,7 @@ export default function ImportWatchBuddyScreen() {
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: '' }} />
+    <AmbientPage options={{ title: '' }}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
@@ -215,12 +213,11 @@ export default function ImportWatchBuddyScreen() {
           )}
         </BottomBar>
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   scroll: { flex: 1 },
   mine: { fontFamily: Type.semibold, fontSize: 17, lineHeight: 26 },
   content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.four },

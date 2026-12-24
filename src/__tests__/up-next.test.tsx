@@ -94,6 +94,16 @@ describe.each([
     expect(screen.queryByLabelText(/^Undo/)).toBeNull();
   });
 
+  it('keeps the card, with Undo, after the last episode there is', async () => {
+    jest.mocked(logEpisodeWatch).mockResolvedValue();
+    jest.mocked(getYourWeek).mockResolvedValue({ ...week(6), watching: [] });
+    fireEvent.press(screen.getByLabelText('Log S1 E5 of Game of Thrones'));
+    const undo = await screen.findByLabelText('Undo logging S1 E5 of Game of Thrones');
+    expect(screen.getByText(/✓ Logged S1 E5/)).toBeTruthy();
+    fireEvent.press(undo);
+    await waitFor(() => expect(removeOneEpisodeWatch).toHaveBeenCalledWith('e5'));
+  });
+
   it('a failed save says so and leaves the button ready again', async () => {
     jest.mocked(logEpisodeWatch).mockRejectedValue(new Error('offline'));
     fireEvent.press(screen.getByLabelText('Log S1 E5 of Game of Thrones'));

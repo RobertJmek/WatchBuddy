@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { Avatar } from '@/components/avatar';
 import { BarButton, BottomBar } from '@/components/bottom-bar';
 import { Intro } from '@/components/intro';
@@ -62,8 +63,7 @@ export default function YourWeekScreen() {
   const nothing = !!data && episodes === 0 && data.movies === 0;
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: '' }} />
+    <AmbientPage posterPath={data?.watching[0]?.poster_path} options={{ title: '' }}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.side}>
           <Intro
@@ -150,7 +150,7 @@ export default function YourWeekScreen() {
           onPress={() => router.navigate('/explore')}
         />
       </BottomBar>
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
@@ -188,7 +188,6 @@ function FriendRow({ friend: f, onPress }: { friend: FriendWeek; onPress: () => 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   content: { paddingTop: Spacing.two, paddingBottom: Spacing.five, gap: Spacing.five },
   side: { paddingHorizontal: SIDE },
   sideMargin: { marginHorizontal: SIDE },

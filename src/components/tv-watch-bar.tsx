@@ -7,9 +7,9 @@ import { WatchButton, WatchSummary } from '@/components/movie-watch-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { setLibraryStatus } from '@/lib/library';
-import { fetchAllEpisodes, type SeasonRow } from '@/lib/tmdb';
+import { fetchAllEpisodes, type EpisodeRow, type SeasonRow } from '@/lib/tmdb';
 import {
   airedOnly,
   getEpisodeWatchCounts,
@@ -44,6 +44,8 @@ export type Passes = {
    * a version before 0041 has none until it refetches.
    */
   watched?: Record<number, number>;
+  /** What comes after the furthest episode seen, by the server's rule (0030). Optional: as above. */
+  next?: EpisodeRow | null;
 };
 
 /** A full-series watch excludes "Specials" (season 0). */
@@ -68,12 +70,17 @@ export function seriesPassesOptions(titleId: string, tmdbId: number, seasons: Se
         getEpisodeWatchCounts(titleId),
         getLastEpisodeWatchAt(titleId),
       ]);
-      const airedIds = airedOnly(all).map((e) => e.id);
+      const aired = airedOnly(all);
+      const airedIds = aired.map((e) => e.id);
+      const at = (e: EpisodeRow) => e.season_number * 10000 + e.episode_number;
+      const furthest = Math.max(0, ...all.filter((e) => counts.has(e.id)).map(at));
+      const next =
+        aired.filter((e) => at(e) > furthest).sort((a, b) => at(a) - at(b))[0] ?? null;
       const watched: Record<number, number> = {};
       for (const e of all) {
         watched[e.season_number] = (watched[e.season_number] ?? 0) + (counts.has(e.id) ? 1 : 0);
       }
-      return { airedIds, passes: seriesPasses(airedIds, counts), lastAt, watched };
+      return { airedIds, passes: seriesPasses(airedIds, counts), lastAt, watched, next };
     },
     enabled: seasonNumbers.length > 0,
   };
@@ -83,15 +90,15 @@ export function TvWatchBar({
   titleId,
   tmdbId,
   seasons,
-  quiet,
+  lead,
   beside,
   below,
 }: {
   titleId: string;
   tmdbId: number;
   seasons: SeasonRow[];
-  /** The next episode's button is the main one. */
-  quiet?: boolean;
+  /** The next episode's button: it takes the main place, Log whole series goes under. */
+  lead?: ReactNode;
   beside?: ReactNode;
   below?: ReactNode;
 }) {
@@ -112,9 +119,7 @@ export function TvWatchBar({
   );
 
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: key });
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
+    void invalidateWatches(queryClient);
     queryClient.invalidateQueries({ queryKey: keys.library() });
     queryClient.invalidateQueries({ queryKey: keys.libraryStatus(titleId) });
   };
@@ -140,6 +145,7 @@ export function TvWatchBar({
         ...prev,
         airedIds,
         passes: (prev?.passes ?? 0) + 1,
+        next: null,
         lastAt: new Date().toISOString(),
       });
       await logManyEpisodeWatches(airedIds.map((id) => ({ id, title_id: titleId })));
@@ -177,13 +183,17 @@ export function TvWatchBar({
     }
   }
 
+  const whole = seasonNumbers.length > 0 && (
+    <WatchButton label="Log whole series" quiet={!!lead} busy={busy} onPress={logSeries} />
+  );
   return (
     <View style={styles.container}>
       <View style={styles.actions}>
-        <WatchButton label="Log whole series" quiet={quiet} busy={busy} onPress={logSeries} />
+        {lead || whole}
         {beside}
       </View>
       {below}
+      {lead && whole && <View style={styles.actions}>{whole}</View>}
       <WatchSummary
         count={passesQ.data?.passes ?? 0}
         lastAt={passesQ.data?.lastAt ?? null}

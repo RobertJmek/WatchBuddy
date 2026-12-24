@@ -13,7 +13,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Accent, AccentText, PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { openTitle } from '@/lib/navigation';
 import { imageUrl } from '@/lib/tmdb';
 import { getShowProgress, logEpisodeWatch, removeOneEpisodeWatch } from '@/lib/watches';
@@ -53,9 +53,12 @@ export function useEpisodeLog() {
   const [order, setOrder] = useState<string[]>([]);
   const added = (data?.watching ?? []).map((u) => u.title_id).filter((id) => !order.includes(id));
   if (added.length > 0) setOrder([...order, ...added]);
-  const items = [...(data?.watching ?? [])].sort(
-    (a, b) => order.indexOf(a.title_id) - order.indexOf(b.title_id),
-  );
+  const items = data?.watching ?? [];
+  // A show whose last episode was just logged keeps its card for the Undo.
+  const cards = [
+    ...items,
+    ...[...lastLogged.values()].filter((u) => !items.some((i) => i.title_id === u.title_id)),
+  ].sort((a, b) => order.indexOf(a.title_id) - order.indexOf(b.title_id));
 
   const setPendingFor = (u: Episode, on: boolean) =>
     setPending((s) => {
@@ -78,10 +81,8 @@ export function useEpisodeLog() {
       w ? { ...w, episodes: Math.max(0, w.episodes + by) } : w,
     );
   const settle = async () => {
-    for (const queryKey of [keys.diary(), keys.stats(), keys.library(), keys.seriesPasses()]) {
-      queryClient.invalidateQueries({ queryKey });
-    }
-    await refetch();
+    queryClient.invalidateQueries({ queryKey: keys.library() });
+    await invalidateWatches(queryClient);
   };
 
   async function log(u: Episode) {
@@ -115,7 +116,7 @@ export function useEpisodeLog() {
       setLastFor(u, prev);
     }
   }
-  return { items, pending, lastLogged, log, undo };
+  return { items, cards, pending, lastLogged, log, undo };
 }
 
 /**
@@ -135,8 +136,8 @@ export function UpNext({
 }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { items, pending, lastLogged, log, undo } = useEpisodeLog();
-  const ids = items.map((u) => u.title_id).sort();
+  const { items, cards, pending, lastLogged, log, undo } = useEpisodeLog();
+  const ids = cards.map((u) => u.title_id).sort();
   const { data: progress } = useQuery({
     // Under `seriesPasses`, so every log and undo of an episode refreshes it.
     queryKey: [...keys.seriesPasses(), 'progress', ...ids],
@@ -144,8 +145,8 @@ export function UpNext({
     enabled: ids.length > 0,
     placeholderData: (old) => old,
   });
-  if (items.length === 0) return null;
-  const cardWidth = width - side * 2 - (items.length === 1 ? 0 : 40);
+  if (cards.length === 0) return null;
+  const cardWidth = width - side * 2 - (cards.length === 1 ? 0 : 40);
 
   return (
     <View style={styles.section}>
@@ -153,7 +154,7 @@ export function UpNext({
         Up next
       </ThemedText>
       <FlatList
-        data={items}
+        data={cards}
         horizontal
         keyExtractor={(u) => u.title_id}
         showsHorizontalScrollIndicator={false}
@@ -162,17 +163,18 @@ export function UpNext({
         contentContainerStyle={{ paddingHorizontal: side, gap: CARD_GAP }}
         onMomentumScrollEnd={(e) => {
           const i = Math.round(e.nativeEvent.contentOffset.x / (cardWidth + CARD_GAP));
-          onCurrent?.(items[Math.min(Math.max(i, 0), items.length - 1)].poster_path);
+          onCurrent?.(cards[Math.min(Math.max(i, 0), cards.length - 1)].poster_path);
         }}
         renderItem={({ item: u }) => {
           const prev = lastLogged.get(u.title_id);
+          const done = !items.includes(u);
           return (
             <Card
               episode={u}
               width={cardWidth}
               progress={progress?.[u.title_id]}
-              busy={pending.has(u.episode_id)}
-              logged={prev && prev.episode_id !== u.episode_id ? prev : undefined}
+              busy={done || pending.has(u.episode_id)}
+              logged={prev && (done || prev.episode_id !== u.episode_id) ? prev : undefined}
               onLog={() => log(u)}
               onUndo={() => undo(u)}
               onOpen={() =>

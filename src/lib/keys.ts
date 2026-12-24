@@ -1,3 +1,5 @@
+import type { QueryClient } from '@tanstack/react-query';
+
 import type { MediaType } from '@/lib/tmdb';
 
 /**
@@ -87,6 +89,9 @@ export const keys = {
   myRating: (titleId?: string) =>
     titleId ? (['myRating', titleId] as const) : (['myRating'] as const),
 
+  /** An unsaved review, kept on this device only (written by /write-review). */
+  reviewDraft: (titleId: string) => ['reviewDraft', titleId] as const,
+
   // --- catalog & search ---------------------------------------------------
   libraryStatus: (titleId: string) => ['libraryStatus', titleId] as const,
   /** Whether a title is favorited in your library. */
@@ -110,3 +115,27 @@ export const keys = {
    */
   trendingPage: (mediaType: MediaType) => ['trendingPage', 1, mediaType] as const,
 };
+
+/**
+ * After any watch is logged or taken back. Resolves once what is on screen has
+ * the new week. A write that also moves a title's status refreshes the Library
+ * keys as well.
+ */
+export const invalidateWatches = (client: QueryClient) =>
+  Promise.all(
+    [keys.diary(), keys.stats(), keys.seriesPasses(), keys.yourWeek()].map((queryKey) =>
+      client.invalidateQueries({ queryKey }),
+    ),
+  );
+
+/** After a review's text was written, changed or removed, wherever it shows. */
+export function invalidateReviews(client: QueryClient) {
+  for (const queryKey of [
+    keys.myRating(),
+    keys.titleRatings(),
+    keys.ratingsBy(),
+    keys.reviewThread(),
+    keys.feed(),
+  ])
+    client.invalidateQueries({ queryKey });
+}

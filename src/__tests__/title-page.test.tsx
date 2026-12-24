@@ -13,6 +13,7 @@ import * as watches from '@/lib/watches';
 import { renderApp } from './helpers';
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({ push: jest.fn() }),
   useFocusEffect: () => {},
   useLocalSearchParams: () => ({ tmdbId: '1', seasonNumber: '1', name: 'Season 1', show: 'Game of Thrones', titleId: 't1', type: 'tv' }),
@@ -116,11 +117,11 @@ describe('the season page', () => {
   };
   it('shows progress, and logs one episode with a tick', async () => {
     await open({ e1: 1 });
-    expect(screen.getByText('1 of 4')).toBeTruthy();
+    expect(screen.getByText('1 of 4 episodes')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Log episode 2, Ep 2'));
     expect(hapticTick).toHaveBeenCalled();
     expect(watches.logEpisodeWatch).toHaveBeenCalledWith('e2', 't1');
-    expect(screen.getByText('2 of 4')).toBeTruthy();
+    expect(screen.getByText('2 of 4 episodes')).toBeTruthy();
     await act(async () => {});
   });
   it('a watched episode can be logged again or taken back', async () => {

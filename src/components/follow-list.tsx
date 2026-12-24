@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { RowSkeletonList } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { UserRow } from '@/components/user-row';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -51,8 +51,7 @@ export function FollowList({ kind }: { kind: keyof typeof LISTS }) {
   const shown = term ? people.filter((u) => matches(u, term)) : people;
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: list.title }} />
+    <AmbientPage options={{ title: list.title }}>
       {isLoading ? (
         <RowSkeletonList />
       ) : (
@@ -103,12 +102,11 @@ export function FollowList({ kind }: { kind: keyof typeof LISTS }) {
           />
         </>
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   searchBar: { paddingHorizontal: Spacing.three, paddingTop: Spacing.three },
   inputRow: { justifyContent: 'center' },
   input: {

@@ -1,11 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
 import { Linking, ScrollView, StyleSheet, Switch } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { BarButton } from '@/components/bottom-bar';
 import { Group, GroupRow } from '@/components/group';
 import { Intro } from '@/components/intro';
-import { ThemedView } from '@/components/themed-view';
 import { Accent, Spacing } from '@/constants/theme';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
 import { hapticFailure, hapticToggle } from '@/lib/haptics';
@@ -79,8 +78,7 @@ export default function NotificationSettingsScreen() {
         : 'Get a notification when someone replies, likes your review or follows you, and a short recap every Sunday.';
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: '' }} />
+    <AmbientPage options={{ title: '' }}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
         <Intro title="Notifications" body={permission ? body : undefined} />
 
@@ -115,11 +113,10 @@ export default function NotificationSettingsScreen() {
           <BarButton title="Open Settings" onPress={() => void Linking.openSettings()} />
         )}
       </ScrollView>
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.five },
 });

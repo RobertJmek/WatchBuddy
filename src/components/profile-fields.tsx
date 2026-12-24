@@ -1,119 +1,121 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
-import { Step } from '@/components/step';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { PROFILE_LIMITS } from '@/lib/profile';
 
+/** The photo, for a page without a cover: the first run. */
+export function PhotoPicker({
+  uri,
+  name,
+  onPick,
+  disabled,
+}: {
+  uri: string | null;
+  name: string;
+  onPick: () => void;
+  disabled: boolean;
+}) {
+  const c = useTheme();
+  const label = uri ? 'Change photo' : 'Choose a photo';
+  return (
+    <Pressable
+      style={styles.photo}
+      onPress={onPick}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}>
+      {uri ? (
+        <Avatar uri={uri} name={name} size={104} />
+      ) : (
+        <View style={[styles.photoEmpty, { borderColor: c.textSecondary }]}>
+          <IconSymbol name="camera" size={28} tintColor={c.textSecondary} />
+        </View>
+      )}
+      <View style={[styles.photoChip, { backgroundColor: c.backgroundElement }]}>
+        <ThemedText type="smallBold">{label}</ThemedText>
+      </View>
+    </Pressable>
+  );
+}
+
 /**
- * Photo, username, name and bio as card-style Steps. Shared by the first-run
- * profile step and Edit Profile (ADR 0030), which own the state and the save.
+ * Name, username and bio in one card. Shared by the first-run profile step and
+ * Edit Profile (ADR 0030), which own the state and the save.
  */
 export function ProfileFields({
-  avatarUri,
   username,
   displayName,
   bio,
   onUsername,
   onDisplayName,
   onBio,
-  onPickAvatar,
   saving,
   error,
 }: {
-  avatarUri: string | null;
   username: string;
   displayName: string;
   bio: string;
   onUsername: (v: string) => void;
   onDisplayName: (v: string) => void;
   onBio: (v: string) => void;
-  onPickAvatar: () => void;
   saving: boolean;
   error: string | null;
 }) {
   const c = useTheme();
-  const field = [styles.field, { backgroundColor: c.backgroundElement }];
+  const input = {
+    style: [styles.input, { color: c.text }],
+    placeholderTextColor: c.textSecondary,
+    editable: !saving,
+  };
   return (
     <>
-      <Pressable
-        style={styles.photo}
-        onPress={onPickAvatar}
-        disabled={saving}
-        accessibilityRole="button"
-        accessibilityLabel={avatarUri ? 'Change photo' : 'Choose a photo'}
-        accessibilityState={{ disabled: saving }}>
-        {avatarUri ? (
-          <Avatar uri={avatarUri} name={displayName} size={104} />
-        ) : (
-          <View style={[styles.photoEmpty, { borderColor: c.textSecondary }]}>
-            <IconSymbol name="camera" size={28} tintColor={c.textSecondary} />
-          </View>
-        )}
-        {/* A filled chip, like the app's other quiet buttons: bare teal text
-            did not read as something to press. */}
-        <View style={[styles.photoChip, { backgroundColor: c.backgroundElement }]}>
-          <ThemedText type="smallBold">
-            {avatarUri ? 'Change photo' : 'Choose a photo'}
-          </ThemedText>
-        </View>
-      </Pressable>
-
-      <Step label="Username" note="3 to 20 letters, numbers or _">
-        <View style={field}>
-          <ThemedText style={[styles.prefix, { color: c.textSecondary }]}>@</ThemedText>
+      <View style={[styles.card, { backgroundColor: c.backgroundElement }]}>
+        <Field label="Name">
           <TextInput
-            style={[styles.input, { color: c.text }]}
-            placeholder="username"
-            placeholderTextColor={c.textSecondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            textContentType="username"
-            maxLength={PROFILE_LIMITS.username}
-            value={username}
-            editable={!saving}
-            onChangeText={onUsername}
-            accessibilityLabel="Username"
-          />
-        </View>
-      </Step>
-
-      <Step label="Name">
-        <View style={field}>
-          <TextInput
-            style={[styles.input, { color: c.text }]}
+            {...input}
             placeholder="Your name"
-            placeholderTextColor={c.textSecondary}
             maxLength={PROFILE_LIMITS.displayName}
             value={displayName}
-            editable={!saving}
             onChangeText={onDisplayName}
             textContentType="name"
             autoComplete="name"
             accessibilityLabel="Name"
           />
-        </View>
-      </Step>
-
-      <Step label="Bio" note={`Optional, up to ${PROFILE_LIMITS.bio} characters`}>
-        <View style={field}>
+        </Field>
+        <Field label="Username" note="3 to 20 letters, numbers or _" divided>
+          <ThemedText style={[styles.prefix, { color: c.textSecondary }]}>@</ThemedText>
           <TextInput
-            style={[styles.input, styles.bio, { color: c.text }]}
+            {...input}
+            placeholder="username"
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="username"
+            maxLength={PROFILE_LIMITS.username}
+            value={username}
+            onChangeText={onUsername}
+            accessibilityLabel="Username"
+          />
+        </Field>
+        <Field label="Bio" note={`${bio.length} of ${PROFILE_LIMITS.bio}`} divided>
+          <TextInput
+            {...input}
+            style={[input.style, styles.bio]}
             placeholder="What do you like to watch?"
-            placeholderTextColor={c.textSecondary}
             maxLength={PROFILE_LIMITS.bio}
             multiline
             value={bio}
-            editable={!saving}
             onChangeText={onBio}
             accessibilityLabel="Bio"
           />
-        </View>
-      </Step>
+        </Field>
+      </View>
 
       {error && (
         <ThemedText themeColor="danger" accessibilityLiveRegion="polite">
@@ -124,8 +126,37 @@ export function ProfileFields({
   );
 }
 
+function Field({
+  label,
+  note,
+  divided,
+  children,
+}: {
+  label: string;
+  note?: string;
+  divided?: boolean;
+  children: ReactNode;
+}) {
+  const c = useTheme();
+  return (
+    <View style={[styles.field, divided && [styles.divided, { borderTopColor: c.border }]]}>
+      <View style={styles.labels}>
+        <ThemedText type="smallBold" themeColor="textSecondary">
+          {label}
+        </ThemedText>
+        {note && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {note}
+          </ThemedText>
+        )}
+      </View>
+      <View style={styles.line}>{children}</View>
+    </View>
+  );
+}
+
 /** The bio box's minimum height; screens clear it when scrolling to the caret. */
-export const BIO_MIN_HEIGHT = 88;
+export const BIO_MIN_HEIGHT = 72;
 
 const styles = StyleSheet.create({
   photo: { alignSelf: 'center', alignItems: 'center', gap: 12 },
@@ -139,15 +170,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // The tutorial's search field: one rounded row, an optional prefix inside.
-  field: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderRadius: 24,
-    paddingHorizontal: 20,
-  },
-  prefix: { fontFamily: Type.body, fontSize: 16 },
-  input: { flex: 1, fontFamily: Type.body, fontSize: 16, paddingVertical: 14 },
-  bio: { minHeight: BIO_MIN_HEIGHT, textAlignVertical: 'top' },
+  card: { borderRadius: 28, paddingHorizontal: 20 },
+  field: { paddingVertical: 14, gap: 2 },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth },
+  labels: { flexDirection: 'row', justifyContent: 'space-between' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  prefix: { fontFamily: Type.medium, fontSize: 18 },
+  input: { flex: 1, fontFamily: Type.medium, fontSize: 18, paddingVertical: 6, paddingHorizontal: 0 },
+  bio: { minHeight: BIO_MIN_HEIGHT, textAlignVertical: 'top', lineHeight: 26 },
 });

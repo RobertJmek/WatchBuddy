@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarButton, BottomBar } from '@/components/bottom-bar';
 import { Intro } from '@/components/intro';
 import { Pressable } from '@/components/pressable';
-import { BIO_MIN_HEIGHT, ProfileFields } from '@/components/profile-fields';
+import { BIO_MIN_HEIGHT, PhotoPicker, ProfileFields } from '@/components/profile-fields';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -152,15 +152,19 @@ export default function OnboardingScreen() {
           body="Help friends find you. You can change this later."
         />
         <Animated.View entering={rise(1)} style={styles.steps}>
+          <PhotoPicker
+            uri={avatarUri}
+            name={displayName}
+            onPick={pickAvatar}
+            disabled={saving}
+          />
           <ProfileFields
-            avatarUri={avatarUri}
             username={username}
             displayName={displayName}
             bio={bio}
             onUsername={setUsername}
             onDisplayName={setDisplayName}
             onBio={setBio}
-            onPickAvatar={pickAvatar}
             saving={saving}
             error={error}
           />

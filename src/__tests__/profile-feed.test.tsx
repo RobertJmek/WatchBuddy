@@ -10,7 +10,7 @@ import { renderApp } from './helpers';
 const mockPush = jest.fn();
 const mockCycle = jest.fn();
 const mockSignOut = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }), useFocusEffect: () => {} }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush }), useFocusEffect: () => {} }));
 jest.mock('@/lib/haptics');
 jest.mock('@/lib/push', () => ({ pushSupported: true }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: { user: { id: 'me' } }, signOut: mockSignOut }) }));
@@ -67,9 +67,9 @@ it('keeps every other row', async () => {
   renderApp(<ProfileScreen />);
   await screen.findByText('Robert');
   const to: [string, unknown][] = [
-    ['View my profile', { pathname: '/user/[id]', params: { id: 'me' } }],
+    ['View profile', { pathname: '/user/[id]', params: { id: 'me' } }],
     ['Notifications', '/notification-settings'],
-    ['Edit Profile', '/edit-profile'],
+    ['Edit profile', '/edit-profile'],
     ['About WatchBuddy', '/about'],
     ['1 follower', { pathname: '/user/[id]/followers', params: { id: 'me' } }],
     ['Following 2 people', { pathname: '/user/[id]/following', params: { id: 'me' } }],

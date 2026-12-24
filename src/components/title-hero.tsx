@@ -1,14 +1,85 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, Text, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
+import { Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
 
+import { IconSymbol, type IconName } from '@/components/icon-symbol';
+import { Pressable } from '@/components/pressable';
 import { Glow, Hero, Spacing, Type } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { plural } from '@/lib/format';
 import { imageUrl, type TitleRow } from '@/lib/tmdb';
 
 /** The strip under the hero's text where the still fades into the page. */
-const FADE = 44;
+export const HERO_FADE = 44;
+
+/**
+ * Dark behind the text, then the picture dissolves into the page in the strip
+ * below it, so light text never sits on the fade to white.
+ */
+export function HeroScrim({ height }: { height: number }) {
+  const c = useTheme();
+  return (
+    <LinearGradient
+      colors={[
+        'rgba(0,0,0,0.35)',
+        'rgba(0,0,0,0.1)',
+        'rgba(0,0,0,0.62)',
+        'rgba(0,0,0,0.72)',
+        c.background,
+      ]}
+      locations={[0, 0.3, 0.62, 1 - HERO_FADE / height, 1]}
+      style={StyleSheet.absoluteFill}
+    />
+  );
+}
+
+/** White status icons while a hero is under them, the theme's own after. */
+export function HeroStatusBar({ over }: { over: boolean }) {
+  const dark = useColorScheme() === 'dark';
+  const focused = useIsFocused();
+  const light = (over && focused) || dark;
+  return <StatusBar barStyle={light ? 'light-content' : 'dark-content'} animated />;
+}
+
+/** The header of a page that opens on a hero: only its buttons, over the picture. */
+export function useHeroHeader(over: boolean, onBack: () => void) {
+  const dark = useColorScheme() === 'dark';
+  if (Platform.OS !== 'android')
+    return { headerShown: true, headerTransparent: true, headerTitle: '' } as const;
+  return {
+    headerShown: true,
+    headerTransparent: true,
+    headerTitle: '',
+    statusBarStyle: over || dark ? 'light' : 'dark',
+    // Android's own is a bare arrow, lost over the page once the picture has
+    // scrolled away; iOS puts its back button on glass.
+    headerLeft: () => <HeroButton icon="chevron.left" label="Go back" onPress={onBack} />,
+  } as const;
+}
+
+/** A round button over a picture. */
+export function HeroButton({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      style={styles.button}
+      accessibilityRole="button"
+      accessibilityLabel={label}>
+      <IconSymbol name={icon} size={20} tintColor={Hero.headerTint} />
+    </Pressable>
+  );
+}
 
 /**
  * The top of a title: its still, dark enough to read on, with the poster, the
@@ -27,7 +98,6 @@ export function TitleHero({
   community: { average: number; count: number } | null;
   height: number;
 }) {
-  const c = useTheme();
   const tv = title.media_type === 'tv';
   const facts = [
     title.release_date?.slice(0, 4),
@@ -49,19 +119,7 @@ export function TitleHero({
         contentFit="cover"
         transition={250}
       />
-      <LinearGradient
-        // Dark behind the text, then the still dissolves into the page in the
-        // strip below it, so light text never sits on the fade to white.
-        colors={[
-          'rgba(0,0,0,0.35)',
-          'rgba(0,0,0,0.1)',
-          'rgba(0,0,0,0.62)',
-          'rgba(0,0,0,0.72)',
-          c.background,
-        ]}
-        locations={[0, 0.3, 0.62, 1 - FADE / height, 1]}
-        style={StyleSheet.absoluteFill}
-      />
+      <HeroScrim height={height} />
       <View style={styles.row}>
         <Image
           style={styles.poster}
@@ -110,13 +168,22 @@ function Score({ name, value, count }: { name: string; value: number; count?: nu
 }
 
 const styles = StyleSheet.create({
+  button: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    marginRight: Spacing.two,
+    backgroundColor: Hero.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   wrap: { justifyContent: 'flex-end', backgroundColor: Hero.letterbox },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: Spacing.three,
     paddingHorizontal: Spacing.three,
-    paddingBottom: FADE,
+    paddingBottom: HERO_FADE,
   },
   poster: {
     width: 116,

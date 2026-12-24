@@ -59,7 +59,7 @@ type ScreenLayoutProps = Parameters<
  * drag popping a sheet-style screen sideways is the wrong picture. The JS
  * rightward swipe below stands in for it on both platforms.
  */
-const MODAL_ROUTES = new Set(['title/[id]', 'review/[ratingId]']);
+const MODAL_ROUTES = new Set(['title/[id]', 'review/[ratingId]', 'write-review']);
 const modalOptions = {
   animation: 'slide_from_bottom',
   gestureEnabled: false,
@@ -180,6 +180,7 @@ function RootNavigator() {
             cover the tab bar. */}
         <Stack.Screen name="review/[ratingId]" options={modalOptions} />
         <Stack.Screen name="review/[ratingId]/likes" />
+        <Stack.Screen name="write-review" options={modalOptions} />
         <Stack.Screen name="season" />
         <Stack.Screen name="diary" />
         <Stack.Screen name="stats" />

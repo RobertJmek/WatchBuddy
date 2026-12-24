@@ -1,9 +1,8 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS } from 'react-native';
 
 import { ReviewThread } from '@/components/review-thread';
 import { hapticToggle } from '@/lib/haptics';
-import { likeReview, setReviewText } from '@/lib/ratings';
+import { likeReview } from '@/lib/ratings';
 import { addReply, getReviewThread } from '@/lib/replies';
 
 import { renderApp } from './helpers';
@@ -21,7 +20,6 @@ jest.mock('@/lib/ratings', () => ({
   ...jest.requireActual('@/lib/ratings'),
   likeReview: jest.fn(() => Promise.resolve()),
   unlikeReview: jest.fn(() => Promise.resolve()),
-  setReviewText: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('@/lib/replies', () => ({
   ...jest.requireActual('@/lib/replies'),
@@ -49,8 +47,9 @@ const open = async (isMine = false) => {
   renderApp(<ReviewThread ratingId="r1" />);
   await screen.findByText('A slow burn.');
 };
-const choose = (label: string) =>
-  jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((o, done) => done(o.options.indexOf(label)));
+/** The hold menu's choices, as a screen reader gets them: the same list. */
+const choose = (on: string | RegExp, name: string) =>
+  fireEvent(screen.getByLabelText(on), 'accessibilityAction', { nativeEvent: { actionName: name } });
 afterEach(() => jest.clearAllMocks());
 
 it('says which title it is about and what it scored, and opens the title', async () => {
@@ -80,8 +79,7 @@ it('sends a reply, and nothing while the field is empty', async () => {
 
 it('answers one reply', async () => {
   await open();
-  choose('Reply');
-  fireEvent.press(screen.getAllByLabelText('Reply options')[0]);
+  choose('Tom: Agreed.', 'Reply');
   expect(screen.getByText('Replying to @tom')).toBeTruthy();
   fireEvent.changeText(screen.getByPlaceholderText(/reply/i), 'Yes');
   fireEvent.press(screen.getByLabelText('Send reply'));
@@ -89,12 +87,12 @@ it('answers one reply', async () => {
   await act(async () => {});
 });
 
-it('edits your own review in place', async () => {
+it('offers what fits: your own review can be edited, someone else’s reported', async () => {
   await open(true);
-  choose('Edit');
-  fireEvent.press(screen.getByLabelText('Review options'));
-  fireEvent.changeText(screen.getByDisplayValue('A slow burn.'), 'Even better twice.');
-  fireEvent.press(screen.getByText('Save'));
-  await waitFor(() => expect(setReviewText).toHaveBeenCalledWith('show', 't1', 'Even better twice.'));
-  await act(async () => {});
+  const names = () =>
+    screen.getByLabelText('Review by Maya').props.accessibilityActions.map((a: { name: string }) => a.name);
+  expect(names()).toEqual(['Edit', 'Copy text', 'Delete']);
+  screen.unmount();
+  await open(false);
+  expect(names()).toEqual(['Copy text', 'Report', 'Block @maya']);
 });

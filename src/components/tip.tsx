@@ -1,4 +1,4 @@
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
@@ -11,11 +11,11 @@ import { markTipDone, useTipVisible, type TipId } from '@/lib/onboarding';
  * gesture works (ADR 0034). It leaves for good once the user does the gesture
  * (the screen calls `markTipDone`) or taps "Got it". One per screen.
  */
-export function Tip({ id, text, style }: { id: TipId; text: string; style?: ViewStyle }) {
+export function Tip({ id, text }: { id: TipId; text: string }) {
   const c = useTheme();
   if (!useTipVisible(id)) return null;
   return (
-    <View style={[styles.tip, { backgroundColor: c.backgroundElement }, style]}>
+    <View style={[styles.tip, { backgroundColor: c.backgroundElement }]}>
       <ThemedText type="small" themeColor="textSecondary" style={styles.text}>
         {text}
       </ThemedText>

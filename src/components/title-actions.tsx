@@ -15,7 +15,7 @@ import { MovieWatchBar, WatchButton } from '@/components/movie-watch-bar';
 import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
-import { TvWatchBar } from '@/components/tv-watch-bar';
+import { seriesPassesOptions, TvWatchBar } from '@/components/tv-watch-bar';
 import { episodeCode, useEpisodeLog } from '@/components/up-next';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -29,6 +29,7 @@ import {
   type LibraryStatus,
 } from '@/lib/library';
 import type { MediaType, SeasonRow } from '@/lib/tmdb';
+import type { UpNext } from '@/lib/your-week';
 
 type Props = { titleId: string; tmdbId: number; mediaType: MediaType };
 
@@ -37,9 +38,18 @@ type Props = { titleId: string; tmdbId: number; mediaType: MediaType };
  * next episode, or the whole series) and, beside it, its status in your
  * library. The status opens into its menu in place, under the row.
  */
-export function TitleActions({ seasons, ...title }: Props & { seasons: SeasonRow[] }) {
+export function TitleActions({
+  seasons,
+  name,
+  ...title
+}: Props & { seasons: SeasonRow[]; name: string }) {
   const [open, setOpen] = useState(false);
   const { pending, items, lastLogged, log, undo } = useEpisodeLog();
+  const { data: status } = useStatus(title.titleId);
+  const { data: passes } = useQuery({
+    ...seriesPassesOptions(title.titleId, title.tmdbId, seasons),
+    enabled: title.mediaType === 'tv' && seasons.length > 0,
+  });
   const pill = <StatusPill titleId={title.titleId} open={open} onPress={() => setOpen(!open)} />;
   const menu = <StatusMenu {...title} open={open} onClose={() => setOpen(false)} />;
 
@@ -47,51 +57,62 @@ export function TitleActions({ seasons, ...title }: Props & { seasons: SeasonRow
     return <MovieWatchBar titleId={title.titleId} beside={pill} below={menu} />;
   }
 
-  const next = items.find((u) => u.title_id === title.titleId);
+  // The weekly list holds the ten shows watched last; any other one being
+  // watched works out its next episode from its own episodes.
+  const own = status === 'watching' && passes?.lastAt && passes.next;
+  const next: UpNext | undefined =
+    items.find((u) => u.title_id === title.titleId) ??
+    (own
+      ? {
+          ...own,
+          title_id: title.titleId,
+          tmdb_id: title.tmdbId,
+          title: name,
+          poster_path: null,
+          backdrop_path: null,
+          episode_id: own.id,
+          episode_name: own.name,
+        }
+      : undefined);
   const last = lastLogged.get(title.titleId);
-  const series = seasons.length > 0 && (
+  return (
     <TvWatchBar
       titleId={title.titleId}
       tmdbId={title.tmdbId}
       seasons={seasons}
-      quiet={!!next}
-      beside={next ? undefined : pill}
-      below={next ? undefined : menu}
-    />
-  );
-  if (series && !next) return series;
-  return (
-    <View style={styles.container}>
-      <View style={styles.row}>
-        {next && (
+      lead={
+        next && (
           <WatchButton
             label={`Log ${episodeCode(next)}`}
             accessibilityLabel={`Log ${episodeCode(next)} of ${next.title}`}
             busy={pending.has(next.episode_id)}
             onPress={() => log(next)}
           />
-        )}
-        {pill}
-      </View>
-      {menu}
-      {next && last && last.episode_id !== next.episode_id && (
-        <Animated.View entering={FadeIn.duration(250)} style={styles.note}>
-          <ThemedText type="small" themeColor="textSecondary">
-            Logged {episodeCode(last)}
-          </ThemedText>
-          <Pressable
-            onPress={() => undo(next)}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel={`Undo logging ${episodeCode(last)} of ${last.title}`}>
-            <ThemedText type="smallBold" themeColor="tint">
-              Undo
-            </ThemedText>
-          </Pressable>
-        </Animated.View>
-      )}
-      {series}
-    </View>
+        )
+      }
+      beside={pill}
+      below={
+        <>
+          {menu}
+          {last && last.episode_id !== next?.episode_id && (
+            <Animated.View entering={FadeIn.duration(250)} style={styles.note}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Logged {episodeCode(last)}
+              </ThemedText>
+              <Pressable
+                onPress={() => undo(last)}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel={`Undo logging ${episodeCode(last)} of ${last.title}`}>
+                <ThemedText type="smallBold" themeColor="tint">
+                  Undo
+                </ThemedText>
+              </Pressable>
+            </Animated.View>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -187,6 +208,7 @@ function StatusMenu({
       if (next) await setLibraryStatus(titleId, next);
       else await removeFromLibrary(titleId);
       queryClient.invalidateQueries({ queryKey: keys.library() });
+      queryClient.invalidateQueries({ queryKey: keys.yourWeek() });
       // Removing deletes the library row, and the favorite flag lives on it.
       if (!next) queryClient.invalidateQueries({ queryKey: keys.favorite(titleId) });
       // Completed means watched (ADR 0024): fill in whatever isn't logged yet —

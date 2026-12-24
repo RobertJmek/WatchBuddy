@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { ReviewRow } from '@/components/review-row';
 import { SegmentedControl } from '@/components/segmented-control';
 import { RowSkeletonList } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { Tip } from '@/components/tip';
 import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -19,6 +20,7 @@ import {
 import { plural } from '@/lib/format';
 import type { MediaType } from '@/lib/tmdb';
 import { keys } from '@/lib/keys';
+import { getTitleById } from '@/lib/tmdb';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
 
 const SORTS: { value: ReviewSort; label: string }[] = [
@@ -49,9 +51,14 @@ export default function ReviewsScreen() {
     [data?.reviews, sort],
   );
 
+  const { data: title } = useQuery({
+    queryKey: keys.titleById(titleId),
+    queryFn: () => getTitleById(titleId),
+    staleTime: Infinity,
+  });
+
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'Reviews' }} />
+    <AmbientPage posterPath={title?.poster_path} options={{ title: 'Reviews' }}>
       {isLoading ? (
         <RowSkeletonList />
       ) : (
@@ -77,6 +84,7 @@ export default function ReviewsScreen() {
                     />
                   </View>
                 )}
+                <Tip id="review-hold" text="Hold a review for more." />
               </View>
             ) : null
           }
@@ -88,12 +96,11 @@ export default function ReviewsScreen() {
           renderItem={({ item }) => <ReviewRow review={item} />}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   list: { padding: Spacing.three, gap: 12 },
   summary: { alignItems: 'center', gap: Spacing.half, marginBottom: Spacing.two },
   average: { fontFamily: Type.display, fontSize: 46, lineHeight: 52, letterSpacing: -1 },

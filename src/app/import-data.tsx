@@ -1,9 +1,9 @@
-import { Stack, router } from 'expo-router';
+import { router } from 'expo-router';
 import { ScrollView, StyleSheet } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { Group, GroupRow } from '@/components/group';
 import { Intro } from '@/components/intro';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
 
@@ -31,8 +31,7 @@ const SOURCES: Source[] = [
 export default function ImportDataScreen() {
   const bottomGap = useBottomGap();
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: '' }} />
+    <AmbientPage options={{ title: '' }}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
         <Intro
           title="Import your data"
@@ -50,12 +49,11 @@ export default function ImportDataScreen() {
           ))}
         </Group>
       </ScrollView>
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   content: {
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.two,

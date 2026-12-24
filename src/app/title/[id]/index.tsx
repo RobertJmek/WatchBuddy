@@ -2,12 +2,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import {
-  Platform,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import Animated from 'react-native-reanimated';
 
 import { Pressable } from '@/components/pressable';
 import { SwipeNav } from '@/components/swipe-nav';
@@ -20,16 +19,15 @@ import { Skeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { Overview } from '@/components/overview';
 import { Progress } from '@/components/progress';
-import { TitleHero } from '@/components/title-hero';
+import { HeroStatusBar, TitleHero, useHeroHeader } from '@/components/title-hero';
 import { seriesPassesOptions } from '@/components/tv-watch-bar';
 import { TitleActions } from '@/components/title-actions';
 import { ThemedView } from '@/components/themed-view';
 import { Hero, Spacing } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { entityTypeFor, getTitleRatings } from '@/lib/ratings';
 import { fetchAllEpisodes, titleQueryOptions, type MediaType } from '@/lib/tmdb';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { markTipDone } from '@/lib/onboarding';
 import { Tip } from '@/components/tip';
 import { usePullToDismiss } from '@/lib/pull-to-dismiss';
@@ -37,18 +35,12 @@ import { useSessionLog } from '@/lib/use-session-log';
 import { airedOnly, episodeTotal, logManyEpisodeWatches, removeEpisodeWatchesByIds } from '@/lib/watches';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
 
-// Roughly the Save/Cancel row below the review composer, plus breathing room.
-// Without it the keyboard stops flush against the input and swallows the very
-// buttons you opened it to reach.
-const COMPOSER_ACTIONS_HEIGHT = 72;
-
 export default function TitleDetailScreen() {
   const bottomGap = useBottomGap();
   // Under half the screen, so the buttons below it are always in view.
   const heroHeight = Math.max(360, Math.min(useWindowDimensions().height * 0.5, 440));
   const router = useRouter();
   const c = useTheme();
-  const dark = useColorScheme() === 'dark';
   const { id, type } = useLocalSearchParams<{
     id: string;
     type: MediaType;
@@ -89,7 +81,8 @@ export default function TitleDetailScreen() {
   // layout); pulling it down closes it the same way — past the top on iOS,
   // from the backdrop on Android (`usePullToDismiss`).
   const dismiss = useCallback(() => router.back(), [router]);
-  const { scrollHandler, atTop } = usePullToDismiss(dismiss);
+  const { scrollHandler, atTop, over } = usePullToDismiss(dismiss, heroHeight - 60);
+  const header = useHeroHeader(over, dismiss);
 
   // Swipe a season row right to log it: one more watch of every aired episode
   // in it (a rewatch counts, like the season screen's "Log whole season").
@@ -98,14 +91,9 @@ export default function TitleDetailScreen() {
   // before this screen's SwipeNav, so a drag that starts on a season row is
   // the row's (ADR 0023).
   const queryClient = useQueryClient();
-  const invalidateWatchData = () => {
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
-    queryClient.invalidateQueries({ queryKey: keys.seriesPasses() });
-  };
   const seasonLog = useSessionLog<string[]>(async (ids) => {
     await removeEpisodeWatchesByIds(ids);
-    invalidateWatchData();
+    invalidateWatches(queryClient);
   });
   const logSeason = (tmdbId: number, seasonNumber: number) =>
     seasonLog.log(String(seasonNumber), async () => {
@@ -115,7 +103,7 @@ export default function TitleDetailScreen() {
       const ids = await logManyEpisodeWatches(
         episodes.map((e) => ({ id: e.id, title_id: e.title_id })),
       );
-      invalidateWatchData();
+      invalidateWatches(queryClient);
       return ids;
     }, { repeat: true });
 
@@ -142,47 +130,18 @@ export default function TitleDetailScreen() {
       // Android: pull down from the backdrop, never from the content below it.
       pullDown={{ onPull: dismiss, zoneHeight: heroHeight, atTop }}>
     <ThemedView style={styles.container}>
+      <HeroStatusBar over={over} />
       <Stack.Screen
         options={{
-          headerShown: true,
-          headerTransparent: true,
-          headerTitle: '',
+          ...header,
           headerTintColor: Hero.headerTint,
-          // White over the poster, then the theme's own once the page is over it.
-          statusBarStyle:
-            Platform.OS === 'android' ? (atTop || dark ? 'light' : 'dark') : undefined,
-          // iOS puts its back button on glass. Android's is a bare white arrow,
-          // lost over a white page once the poster has scrolled away.
-          headerLeft:
-            Platform.OS === 'android'
-              ? () => (
-                  <Pressable
-                    onPress={dismiss}
-                    hitSlop={8}
-                    style={styles.back}
-                    accessibilityRole="button"
-                    accessibilityLabel="Go back">
-                    <IconSymbol name="chevron.left" size={24} tintColor={Hero.headerTint} />
-                  </Pressable>
-                )
-              : undefined,
           headerRight: title
             ? () => <FavoriteButton titleId={title.id} />
             : undefined,
         }}
       />
-      {/*
-        KeyboardAwareScrollView, not a plain ScrollView: RatingBar's review
-        composer is an inline TextInput partway down this page, and on Android
-        edge-to-edge the keyboard simply covers it (adjustResize is broken —
-        see the review thread's KeyboardStickyView for the pinned-composer half
-        of the same problem). This scrolls the focused input above the keyboard
-        instead. `bottomOffset` keeps the Save/Cancel row under the input
-        visible too, rather than lifting only the field itself.
-      */}
-      <KeyboardAwareScrollView
+      <Animated.ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: bottomGap }]}
-        bottomOffset={COMPOSER_ACTIONS_HEIGHT}
         onScroll={scrollHandler}>
         {loading && (
           <View style={{ gap: Spacing.two }}>
@@ -204,6 +163,7 @@ export default function TitleDetailScreen() {
             {/* Body */}
             <View style={styles.body}>
               <TitleActions
+                name={title.title}
                 titleId={title.id}
                 tmdbId={title.tmdb_id}
                 mediaType={title.media_type}
@@ -292,7 +252,7 @@ export default function TitleDetailScreen() {
             </View>
           </>
         )}
-      </KeyboardAwareScrollView>
+      </Animated.ScrollView>
     </ThemedView>
     </SwipeNav>
   );
@@ -301,15 +261,6 @@ export default function TitleDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { paddingBottom: Spacing.six },
-  back: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    marginRight: Spacing.two,
-    backgroundColor: Hero.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   body: { padding: Spacing.three, gap: Spacing.four },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   progressBar: { flex: 1 },

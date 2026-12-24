@@ -1,10 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import Constants from 'expo-constants';
-import { Stack, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { Group, GroupRow } from '@/components/group';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
@@ -81,8 +82,7 @@ export default function AboutScreen() {
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'About' }} />
+    <AmbientPage options={{ title: 'About' }}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
         {/* Tappable because the first thing anyone reporting a bug is asked for
             is which build they're on, and nobody wants to retype it. */}
@@ -132,12 +132,11 @@ export default function AboutScreen() {
           This product uses the TMDB API but is not endorsed or certified by TMDB.
         </ThemedText>
       </ScrollView>
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   content: { padding: Spacing.three, gap: Spacing.four },
   buildCard: {
     borderRadius: 24,

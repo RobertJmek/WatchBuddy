@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack } from 'expo-router';
 import { FlatList, StyleSheet, View } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
 import { RowSkeletonList } from '@/components/skeleton';
-import { ThemedView } from '@/components/themed-view';
 import { UserRow } from '@/components/user-row';
 import { Spacing } from '@/constants/theme';
 import { keys } from '@/lib/keys';
@@ -24,8 +23,7 @@ export default function BlockedAccountsScreen() {
   });
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: 'Blocked accounts' }} />
+    <AmbientPage options={{ title: 'Blocked accounts' }}>
       {isLoading ? (
         <RowSkeletonList />
       ) : isError ? (
@@ -59,12 +57,11 @@ export default function BlockedAccountsScreen() {
           renderItem={({ item }) => <UserRow user={item} variant="blocked" />}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.two, flexGrow: 1 },
   error: { alignItems: 'center', gap: Spacing.three },
   retryBtn: { paddingHorizontal: Spacing.five },

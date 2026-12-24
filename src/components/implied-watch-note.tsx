@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import { ensureWatched, undoImpliedWatch, type ImpliedWatch } from '@/lib/watches';
 
 /** How long the note (and its Undo) stays after an implied watch lands. */
@@ -42,12 +42,10 @@ export function useImpliedWatch(title: ImpliedTitle) {
   }
 
   function invalidate() {
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
+    void invalidateWatches(queryClient);
     queryClient.invalidateQueries({ queryKey: keys.library() });
     queryClient.invalidateQueries({ queryKey: keys.libraryStatus(title.id) });
     queryClient.invalidateQueries({ queryKey: keys.movieWatches(title.id) });
-    queryClient.invalidateQueries({ queryKey: keys.seriesPasses(title.id) });
   }
 
   async function mark(opts: { onlyIfUntouched: boolean }) {

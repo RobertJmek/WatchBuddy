@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -9,11 +9,11 @@ import {
   View,
 } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { EmptyState } from '@/components/empty-state';
 import { GridPoster } from '@/components/grid-poster';
 import { GridSkeleton } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { keys } from '@/lib/keys';
@@ -96,13 +96,9 @@ export default function TrendingSectionScreen() {
   );
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
+    <AmbientPage posterPath={items[0]?.poster_path} options={{
           title: label ?? (mediaType === 'tv' ? 'Hot TV' : 'Hot Movies'),
-        }}
-      />
+        }}>
 
       {isLoading ? (
         <GridSkeleton rows={4} />
@@ -138,12 +134,11 @@ export default function TrendingSectionScreen() {
           renderItem={renderItem}
         />
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   list: { padding: PAD, gap: GAP },
   col: { gap: GAP },
   footer: { paddingVertical: Spacing.three },

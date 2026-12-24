@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  FlatList,
   Platform,
   RefreshControl,
   Share,
   StyleSheet,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
@@ -16,6 +16,8 @@ import { EmptyState } from '@/components/empty-state';
 import { FollowButton } from '@/components/follow-button';
 import { IconSymbol } from '@/components/icon-symbol';
 import { handleOf, useModerationMenu } from '@/components/moderation-menu';
+import { coverPosters, PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
+import { HeroButton, HeroStatusBar, useHeroHeader } from '@/components/title-hero';
 import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { Pressable } from '@/components/pressable';
 import { RowSkeletonList, Skeleton } from '@/components/skeleton';
@@ -32,6 +34,7 @@ import { useAuth } from '@/lib/auth-context';
 import { openTitle } from '@/lib/navigation';
 import { getLibraryFor, type LibraryEntry } from '@/lib/library';
 import { getBlockStatus } from '@/lib/moderation';
+import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { getProfileById } from '@/lib/profile';
 import { getUserRatings } from '@/lib/ratings';
 import { getFollowCounts, getFollowState } from '@/lib/social';
@@ -141,6 +144,9 @@ export default function UserProfileScreen() {
     router.push({ pathname: '/user/[id]/ratings', params: { id, kind } });
   const reviewTotal = reviewsQ.data?.total ?? 0;
 
+  const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
+  const header = useHeroHeader(over, () => router.back());
+
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = async () => {
     setRefreshing(true);
@@ -177,6 +183,8 @@ export default function UserProfileScreen() {
   // Wait for this mount's own answer: a persisted 'none' is not one, and
   // `isLoading` is false while it sits in the cache.
   const statusLoading = !isMe && !statusQ.isFetchedAfterMount;
+  // No cover to sit on: a plain header.
+  const hidden = profileQ.isLoading || statusLoading || status !== 'none';
   const subject = { id, username: profile?.username ?? null, name };
   // Someone who blocked you can still be reported — otherwise blocking you right
   // after harassing you would leave nothing reportable. Blocking them back keeps
@@ -215,21 +223,18 @@ export default function UserProfileScreen() {
             ],
     );
 
-  const header = (
+  const top = (
     <View style={styles.header}>
-      <Avatar uri={profile?.avatar_url} name={name} size={88} />
-
-      <ThemedText type="title">{name}</ThemedText>
-      {profile?.username ? (
-        <ThemedText type="small" style={{ color: c.textSecondary }}>
-          @{profile.username}
-        </ThemedText>
-      ) : null}
-      {profile?.bio ? (
-        <ThemedText style={styles.bio}>{profile.bio}</ThemedText>
-      ) : null}
-
-      <FollowCounts userId={id} followers={followers} following={following} />
+      <View style={styles.cover}>
+        <ProfileHero
+          posters={coverPosters(libraryQ.data)}
+          avatarUri={profile?.avatar_url}
+          name={name}
+          username={profile?.display_name?.trim() ? profile.username : null}>
+          <FollowCounts userId={id} followers={followers} following={following} />
+        </ProfileHero>
+      </View>
+      {profile?.bio ? <ThemedText>{profile.bio}</ThemedText> : null}
 
       {!isMe && followingNow !== undefined ? (
         <FollowButton
@@ -258,11 +263,11 @@ export default function UserProfileScreen() {
 
       {/* Taste: what this person actually watches. */}
       {stats && stats.topGenres.length > 0 && (
-        <View style={styles.taste}>
+        <View style={[styles.taste, { backgroundColor: c.backgroundElement }]}>
           <View style={styles.genreChips}>
             {stats.topGenres.slice(0, 4).map((g) => (
               <View
-                style={[styles.chip, { backgroundColor: c.backgroundElement }]}
+                style={[styles.chip, { backgroundColor: c.backgroundSelected }]}
                 key={g.name}>
                 <ThemedText type="small">{g.name}</ThemedText>
               </View>
@@ -326,7 +331,7 @@ export default function UserProfileScreen() {
               </View>
             </Pressable>
             {reviewsQ.data?.items.map((r) => (
-              <RatedReviewRow key={r.ratingId} item={r} />
+              <RatedReviewRow key={r.ratingId} item={r} userId={id} />
             ))}
           </View>
         )}
@@ -340,10 +345,10 @@ export default function UserProfileScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      {!hidden && <HeroStatusBar over={over} />}
       <Stack.Screen
         options={{
-          headerShown: true,
-          title: '',
+          ...(hidden ? { headerShown: true, title: '' } : header),
           // Share on any profile you can see. No ⋯ on your own; one you cannot
           // open still gets Report and Block (see `openOptions`). On iOS they are
           // native bar buttons, each in its own glass circle: a custom view
@@ -379,27 +384,15 @@ export default function UserProfileScreen() {
               : undefined,
           headerRight: () => (
             <View style={styles.headerActions}>
-              {shareable ? (
-                <Pressable
+              {shareable && (
+                <HeroButton
+                  icon="square.and.arrow.up"
+                  label="Share profile"
                   onPress={shareProfile}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel="Share profile">
-                  <IconSymbol
-                    name="square.and.arrow.up"
-                    size={20}
-                    tintColor={c.textSecondary}
-                  />
-                </Pressable>
-              ) : null}
-              {isMe ? null : (
-                <Pressable
-                  onPress={openOptions}
-                  hitSlop={12}
-                  accessibilityRole="button"
-                  accessibilityLabel="Profile options">
-                  <IconSymbol name="ellipsis" size={20} tintColor={c.textSecondary} />
-                </Pressable>
+                />
+              )}
+              {!isMe && (
+                <HeroButton icon="ellipsis" label="Profile options" onPress={openOptions} />
               )}
             </View>
           ),
@@ -426,10 +419,11 @@ export default function UserProfileScreen() {
           />
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
+          onScroll={scrollHandler}
           data={diaryQ.data ?? []}
           keyExtractor={(e) => e.id}
-          ListHeaderComponent={header}
+          ListHeaderComponent={top}
           contentContainerStyle={[styles.list, { paddingBottom: bottomGap }]}
           refreshControl={
             <RefreshControl
@@ -457,18 +451,19 @@ export default function UserProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  headerActions: { flexDirection: 'row' },
   container: { flex: 1 },
   list: { padding: Spacing.three, gap: Spacing.two },
-  header: { alignItems: 'center', gap: Spacing.two, marginBottom: Spacing.three },
-  bio: { textAlign: 'center', lineHeight: 21 },
-  stats: { alignSelf: 'stretch', height: 92, borderRadius: 24, marginTop: Spacing.two },
+  header: { gap: Spacing.three, marginBottom: Spacing.three },
+  // Out to the edges of the padded list.
+  cover: { margin: -Spacing.three, marginBottom: 0 },
+  stats: { alignSelf: 'stretch', height: 92, borderRadius: 28 },
   statsCard: { justifyContent: 'center', paddingHorizontal: 20 },
-  recentHeading: { alignSelf: 'flex-start', marginTop: Spacing.three },
+  recentHeading: { marginTop: Spacing.three },
   taste: {
-    alignSelf: 'stretch',
+    borderRadius: 28,
+    padding: 20,
     gap: Spacing.three,
-    marginTop: Spacing.three,
   },
   tasteBlock: { gap: Spacing.half },
   genreChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -8,7 +8,7 @@ import Animated, {
   FadeInDown,
 } from 'react-native-reanimated';
 
-import { Ambient } from '@/components/ambient';
+import { AmbientPage } from '@/components/ambient';
 import { BarButton } from '@/components/bottom-bar';
 import { ColumnChart } from '@/components/column-chart';
 import { EmptyState } from '@/components/empty-state';
@@ -70,11 +70,9 @@ export default function StatsScreen() {
   );
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, headerTitle: 'Statistics' }} />
+    <AmbientPage posterPath={best[0]?.poster_path} options={{ headerTitle: 'Statistics' }}>
       <ScrollView contentContainerStyle={{ paddingBottom: bottomGap }}>
         {/* Scrolls away with the page: this screen has its own solid header. */}
-        <Ambient posterPath={best[0]?.poster_path} />
         <View style={styles.content}>
           {stats ? (
             stats.distinctTitles === 0 && stats.rating.count === 0 ? (
@@ -102,7 +100,7 @@ export default function StatsScreen() {
           )}
         </View>
       </ScrollView>
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
@@ -370,7 +368,6 @@ function Ranking({ title, rows }: { title: string; rows: { name: string; count: 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   content: { padding: Spacing.three, gap: Spacing.five },
   heroSkeleton: { height: 130, borderRadius: 24 },
   chartSkeleton: { height: 220, borderRadius: 24 },

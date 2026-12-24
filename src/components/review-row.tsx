@@ -3,14 +3,17 @@ import { useRouter } from 'expo-router';
 import { memo, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { MenuAction } from '@/components/action-menu';
 import { Avatar } from '@/components/avatar';
 import { IconSymbol } from '@/components/icon-symbol';
-import { handleOf, useModerationMenu } from '@/components/moderation-menu';
 import { Pressable } from '@/components/pressable';
+import { useReviewMenu } from '@/components/review-menu';
 import { Score } from '@/components/score';
 import { ThemedText } from '@/components/themed-text';
+import { a11yActions, CardHold } from '@/components/title-menu';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { plural } from '@/lib/format';
 import { hapticFailure, hapticToggle } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
 import { likeReview, unlikeReview, type ReviewItem } from '@/lib/ratings';
@@ -59,15 +62,6 @@ export const ReviewRow = memo(function ReviewRow({
     setLikes(review.likeCount);
   }, [review.ratingId, review.likedByMe, review.likeCount]);
 
-  // Long-press on the heart shows who liked (only when there's someone).
-  function openLikers() {
-    if (likes === 0) return;
-    router.push({
-      pathname: '/review/[ratingId]/likes',
-      params: { ratingId: review.ratingId },
-    });
-  }
-
   async function toggleLike() {
     const next = !liked;
     setLiked(next);
@@ -86,154 +80,120 @@ export const ReviewRow = memo(function ReviewRow({
     }
   }
   const name =
-    review.display_name?.trim() ||
-    (review.username ? `@${review.username}` : 'User');
+    review.display_name?.trim() || (review.username ? `@${review.username}` : 'User');
 
-  // Report / Block on someone else's review (ADR 0025). Both hide it from you
-  // straight away: the lists that show it refetch.
-  const { menu, openMenu, report, block } = useModerationMenu();
-  const author = { id: review.userId, username: review.username, name };
-  const openOptions = () =>
-    openMenu([
-      { label: 'Report', run: () => report('review', review.ratingId) },
-      {
-        label: `Block ${handleOf(author)}`,
-        destructive: true,
-        run: () => block(author),
-      },
-    ]);
-  // The same two as accessibility actions, on the row's own focusable Pressable
-  // (ADR 0018): the ⋯ below is a separate control a screen reader also reaches,
-  // but a custom action is the path that does not need a precise swipe to it.
-  const moderationActions = [
-    ...(review.isMine
-      ? []
-      : [
-          { name: 'report', label: 'Report review' },
-          { name: 'block', label: `Block ${handleOf(author)}` },
-        ]),
-    ...(onDismiss ? [{ name: 'dismiss', label: 'Dismiss' }] : []),
-  ];
+  const { actions, menu } = useReviewMenu({
+    ...review,
+    likes,
+    author: { id: review.userId, username: review.username, name },
+  });
+  const dismissable: MenuAction[] = onDismiss
+    ? [...actions, { label: 'Dismiss', run: onDismiss }]
+    : actions;
 
   return (
     <>
-    <Pressable
-      style={[styles.card, { backgroundColor: c.backgroundElement }]}
-      onPress={() =>
-        router.push({ pathname: '/user/[id]', params: { id: review.userId } })
-      }
-      accessibilityActions={moderationActions.length ? moderationActions : undefined}
-      onAccessibilityAction={(e) => {
-        if (e.nativeEvent.actionName === 'report') report('review', review.ratingId);
-        else if (e.nativeEvent.actionName === 'block') block(author);
-        else if (e.nativeEvent.actionName === 'dismiss') onDismiss?.();
-      }}>
-      <View style={styles.top}>
-        <Avatar uri={review.avatar_url} name={name} />
-        <View style={styles.who}>
-          <ThemedText type="label" numberOfLines={1}>
-            {name}
-          </ThemedText>
-          {titleName ? (
-            <Pressable onPress={onTitlePress} hitSlop={6} disabled={!onTitlePress}>
+      <CardHold actions={actions}>
+        <Pressable
+          style={[styles.card, { backgroundColor: c.backgroundElement }]}
+          onPress={() =>
+            router.push({ pathname: '/user/[id]', params: { id: review.userId } })
+          }
+          accessibilityLabel={`Review by ${name}, rated ${review.value}. ${review.review.slice(0, 160)}`}
+          {...a11yActions(dismissable)}>
+          <View style={styles.top}>
+            <Avatar uri={review.avatar_url} name={name} />
+            <View style={styles.who}>
+              <ThemedText type="label" numberOfLines={1}>
+                {name}
+              </ThemedText>
+              {titleName ? (
+                <Pressable onPress={onTitlePress} hitSlop={6} disabled={!onTitlePress}>
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                    on <ThemedText type="smallBold">{titleName}</ThemedText>
+                  </ThemedText>
+                </Pressable>
+              ) : null}
               <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                on <ThemedText type="smallBold">{titleName}</ThemedText>
+                {[
+                  review.isMine ? 'You' : review.is_following ? 'Following' : null,
+                  formatDate(review.updated_at),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </ThemedText>
-            </Pressable>
-          ) : null}
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            {[review.isMine ? 'You' : review.is_following ? 'Following' : null, formatDate(review.updated_at)]
-              .filter(Boolean)
-              .join(' · ')}
-          </ThemedText>
-        </View>
-        <Score value={review.value} />
-      </View>
+            </View>
+            <Score value={review.value} />
+          </View>
 
-      <ThemedText>{review.review}</ThemedText>
-      <View style={styles.footer}>
-        {showThreadAction && (
-          <Pressable
-            onPress={() =>
-              router.push({
-                pathname: '/review/[ratingId]',
-                params: { ratingId: review.ratingId },
-              })
-            }
-            hitSlop={10}
-            style={[styles.action, { backgroundColor: c.backgroundSelected }]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              review.replyCount > 0
-                ? `Open thread, ${review.replyCount} replies`
-                : 'Open thread'
-            }>
-            <IconSymbol name="bubble" size={16} tintColor={c.textSecondary} />
-            {review.replyCount > 0 && (
-              <ThemedText type="small" style={{ color: c.textSecondary }}>
-                {review.replyCount}
-              </ThemedText>
+          <ThemedText>{review.review}</ThemedText>
+          <View style={styles.footer}>
+            {showThreadAction && (
+              <Pressable
+                onPress={() =>
+                  router.push({
+                    pathname: '/review/[ratingId]',
+                    params: { ratingId: review.ratingId },
+                  })
+                }
+                hitSlop={10}
+                style={[styles.action, { backgroundColor: c.backgroundSelected }]}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  review.replyCount > 0
+                    ? `Open thread, ${review.replyCount} replies`
+                    : 'Open thread'
+                }>
+                <IconSymbol name="bubble" size={16} tintColor={c.textSecondary} />
+                {review.replyCount > 0 && (
+                  <ThemedText type="small" style={{ color: c.textSecondary }}>
+                    {review.replyCount}
+                  </ThemedText>
+                )}
+              </Pressable>
             )}
-          </Pressable>
-        )}
-        {review.isMine ? (
-          // Own review: display-only counter (no self-likes); long-press
-          // opens the Liked-by list.
-          likes > 0 && (
-            <Pressable
-              onLongPress={openLikers}
-              hitSlop={10}
-              style={[styles.action, { backgroundColor: c.backgroundSelected }]}
-              accessibilityRole="button"
-              accessibilityLabel={`${likes} likes`}
-              accessibilityHint="Opens the list of people who liked this">
-              <IconSymbol name="heart" size={16} tintColor={c.textSecondary} />
-              <ThemedText type="small" style={{ color: c.textSecondary }}>
-                {likes}
-              </ThemedText>
-            </Pressable>
-          )
-        ) : (
-          <Pressable
-            onPress={toggleLike}
-            onLongPress={openLikers}
-            hitSlop={10}
-            style={[styles.action, { backgroundColor: c.backgroundSelected }]}
-            accessibilityRole="button"
-            accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
-            accessibilityState={{ selected: liked }}
-            accessibilityHint={
-              likes > 0 ? `${likes} likes. Long press to see who` : undefined
-            }>
-            <IconSymbol
-              name="heart"
-              size={16}
-              tintColor={liked ? c.tint : c.textSecondary}
-            />
-            {likes > 0 && (
-              <ThemedText
-                type="small"
-                style={{ color: liked ? c.tint : c.textSecondary }}>
-                {likes}
-              </ThemedText>
+            {review.isMine ? (
+              // Your own: a counter only, there are no self-likes.
+              likes > 0 && (
+                <View
+                  style={[styles.action, { backgroundColor: c.backgroundSelected }]}
+                  accessible
+                  accessibilityLabel={plural(likes, 'like')}>
+                  <IconSymbol name="heart" size={16} tintColor={c.textSecondary} />
+                  <ThemedText type="small" style={{ color: c.textSecondary }}>
+                    {likes}
+                  </ThemedText>
+                </View>
+              )
+            ) : (
+              <Pressable
+                onPress={toggleLike}
+                hitSlop={10}
+                style={[styles.action, { backgroundColor: c.backgroundSelected }]}
+                accessibilityRole="button"
+                accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
+                accessibilityState={{ selected: liked }}
+                accessibilityHint={likes > 0 ? plural(likes, 'like') : undefined}>
+                <IconSymbol
+                  name="heart"
+                  size={16}
+                  tintColor={liked ? c.tint : c.textSecondary}
+                />
+                {likes > 0 && (
+                  <ThemedText
+                    type="small"
+                    style={{ color: liked ? c.tint : c.textSecondary }}>
+                    {likes}
+                  </ThemedText>
+                )}
+              </Pressable>
             )}
-          </Pressable>
-        )}
-        {!review.isMine && (
-          <Pressable
-            onPress={openOptions}
-            hitSlop={10}
-            style={styles.options}
-            accessibilityRole="button"
-            accessibilityLabel="Review options">
-            <IconSymbol name="ellipsis" size={16} tintColor={c.textSecondary} />
-          </Pressable>
-        )}
-      </View>
-    </Pressable>
-    {/* Outside the card: a Modal's React children would otherwise bubble
+          </View>
+        </Pressable>
+      </CardHold>
+      {/* Outside the card: a Modal's React children would otherwise bubble
         touches to the card's own onPress. */}
-    {menu}
+      {menu}
     </>
   );
 });
@@ -254,5 +214,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  options: { marginLeft: 'auto', width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

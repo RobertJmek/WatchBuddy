@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import {
   getLibraryStatus,
   removeFromLibrary,
@@ -74,12 +74,10 @@ export function useSearchLog() {
 
   const invalidateWatchData = useCallback(
     (titleId: string) => {
-      queryClient.invalidateQueries({ queryKey: keys.diary() });
-      queryClient.invalidateQueries({ queryKey: keys.stats() });
+      void invalidateWatches(queryClient);
       // A log/undo also moves the Library status → refresh those views.
       queryClient.invalidateQueries({ queryKey: keys.library() });
       queryClient.invalidateQueries({ queryKey: keys.libraryStatus(titleId) });
-      queryClient.invalidateQueries({ queryKey: keys.seriesPasses(titleId) });
     },
     [queryClient],
   );

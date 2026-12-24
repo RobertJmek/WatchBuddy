@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,13 +10,13 @@ import {
   View,
 } from 'react-native';
 
+import { AmbientPage } from '@/components/ambient';
 import { Button } from '@/components/button';
 import { ImportBusy, ImportRunning, useImportRun } from '@/components/import-steps';
 import { Pressable } from '@/components/pressable';
 import { BarButton, BottomBar } from '@/components/bottom-bar';
 import { Intro } from '@/components/intro';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess } from '@/lib/haptics';
@@ -264,8 +263,7 @@ export default function ImportTvTimeScreen() {
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: '' }} />
+    <AmbientPage options={{ title: '' }}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: bottomGap }]}>
@@ -375,12 +373,11 @@ export default function ImportTvTimeScreen() {
           )}
         </BottomBar>
       )}
-    </ThemedView>
+    </AmbientPage>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   scroll: { flex: 1 },
   content: { paddingHorizontal: Spacing.four, paddingTop: Spacing.two, gap: Spacing.four },
   matchCard: {

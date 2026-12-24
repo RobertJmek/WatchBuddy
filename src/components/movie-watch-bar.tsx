@@ -8,7 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Accent, AccentText, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
-import { keys } from '@/lib/keys';
+import { invalidateWatches, keys } from '@/lib/keys';
 import {
   getMovieWatches,
   logMovieWatch,
@@ -122,8 +122,7 @@ export function MovieWatchBar({
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: key });
-    queryClient.invalidateQueries({ queryKey: keys.diary() });
-    queryClient.invalidateQueries({ queryKey: keys.stats() });
+    void invalidateWatches(queryClient);
     // logMovieWatch also promotes the title to Completed — refresh the status
     // chips on this screen and the Library list so both reflect it.
     queryClient.invalidateQueries({ queryKey: keys.libraryStatus(titleId) });

@@ -4,10 +4,11 @@ import type { ReactElement } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 /** Renders under a fresh query cache, without retries or a garbage timer. */
-export function renderApp(ui: ReactElement) {
+export function renderApp(ui: ReactElement, seed?: (client: QueryClient) => void) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
+  seed?.(client);
   return {
     client,
     ...render(
