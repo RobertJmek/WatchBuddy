@@ -6,7 +6,6 @@ import type { ComponentProps, ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedView } from '@/components/themed-view';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { imageUrl } from '@/lib/tmdb';
 
@@ -19,7 +18,6 @@ import { imageUrl } from '@/lib/tmdb';
  */
 export function Ambient({ posterPath }: { posterPath: string | null | undefined }) {
   const c = useTheme();
-  const dark = useColorScheme() === 'dark';
   return (
     <View
       pointerEvents="none"
@@ -34,12 +32,7 @@ export function Ambient({ posterPath }: { posterPath: string | null | undefined 
         blurRadius={24}
         transition={700}
       />
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: dark ? 'rgba(0,0,0,0.8)' : 'rgba(255,255,255,0.85)' },
-        ]}
-      />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: c.veil }]} />
       <LinearGradient
         colors={[`${c.background}00`, c.background]}
         style={StyleSheet.absoluteFill}

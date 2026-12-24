@@ -61,6 +61,9 @@ prototype and asked that no existing gesture, animation or haptic change.
   component reads it from there (`hooks/use-color-scheme.ts`), never from React Native.
   React Native waits for an iOS event per component, and a missed one left dark-theme
   text on light pages.
+- **A control is always darker than a light page**, whatever poster colours it, and a
+  segmented control is a white key on a grey track, as on iOS. The first greys matched the
+  colour behind them and Search's controls disappeared (`surfaces-contrast.test.ts`).
 - **Tests**: Jest + React Native Testing Library, in CI. They lock the rating drag,
   swipes, haptics and tab behaviour as they were before the redesign.
 

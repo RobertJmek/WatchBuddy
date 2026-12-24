@@ -29,15 +29,18 @@ export const Colors = {
   light: {
     text: '#111214',
     background: '#FFFFFF',
-    backgroundElement: '#F0F1F3',
-    backgroundSelected: '#E3E5E9',
+    // Darker than the page even where a dark poster colours it (`Ambient`).
+    backgroundElement: '#E8EAEE',
+    backgroundSelected: '#DDE0E5',
     textSecondary: '#555A63',
-    border: '#D9DCE1',
+    border: '#CDD1D7',
     tint: '#0B6B63',
     glow: '#7A560D',
     danger: '#B3261E',
     /** The moving highlight of a glass control (tab bar, segments, Diary days). */
     lens: 'rgba(17,18,20,0.09)',
+    /** Over the poster's colour behind a page; text and controls sit on it. */
+    veil: 'rgba(255,255,255,0.93)',
   },
   // The auditorium: true black (letterbox bars, OLED), cool neutral greys.
   dark: {
@@ -51,6 +54,7 @@ export const Colors = {
     glow: '#E8B23A',
     danger: '#F2555A',
     lens: 'rgba(255,255,255,0.16)',
+    veil: 'rgba(0,0,0,0.8)',
   },
 } as const;
 
