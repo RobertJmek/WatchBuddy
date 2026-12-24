@@ -11,7 +11,7 @@ import { Button } from '@/components/button';
 import { Group, GroupRow } from '@/components/group';
 import { IconSymbol } from '@/components/icon-symbol';
 import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
-import { coverPosters, PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
+import { PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
 import { HeroButton, HeroStatusBar } from '@/components/title-hero';
 import { PressScale } from '@/components/press-scale';
 import { ThemedText } from '@/components/themed-text';
@@ -78,7 +78,6 @@ export default function ProfileScreen() {
       ),
     [library],
   );
-  const cover = useMemo(() => coverPosters(library), [library]);
   const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
   const insets = useSafeAreaInsets();
   const openPoster = useCallback(
@@ -133,7 +132,6 @@ export default function ProfileScreen() {
         onScroll={scrollHandler}
         contentContainerStyle={{ paddingBottom: barSpace }}>
         <ProfileHero
-          posters={cover}
           avatarUri={profile?.avatar_url}
           name={name}
           username={displayName ? profile?.username : null}>

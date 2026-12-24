@@ -9,13 +9,12 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { BarButton, BottomBar } from '@/components/bottom-bar';
 import { Group, GroupRow } from '@/components/group';
 import { BIO_MIN_HEIGHT, ProfileFields } from '@/components/profile-fields';
-import { coverPosters, PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
+import { PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
 import { HeroStatusBar, useHeroHeader } from '@/components/title-hero';
 import { Skeleton } from '@/components/skeleton';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { keys } from '@/lib/keys';
-import { getLibrary } from '@/lib/library';
 import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { useAuth } from '@/lib/auth-context';
 import { buildExport } from '@/lib/export';
@@ -70,7 +69,6 @@ export default function EditProfileScreen() {
     queryFn: getMyProfile,
   });
 
-  const { data: library } = useQuery({ queryKey: keys.library(), queryFn: getLibrary });
   const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
   const header = useHeroHeader(over, () => router.back());
 
@@ -192,7 +190,6 @@ export default function EditProfileScreen() {
             bottomOffset={BIO_MIN_HEIGHT + Spacing.six}>
             {/* What friends will see, as it is typed. */}
             <ProfileHero
-              posters={coverPosters(library)}
               avatarUri={avatarUri}
               name={displayName.trim() || (username ? `@${username}` : 'Your name')}
               username={displayName.trim() ? username : null}

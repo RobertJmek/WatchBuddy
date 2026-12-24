@@ -16,7 +16,7 @@ import { EmptyState } from '@/components/empty-state';
 import { FollowButton } from '@/components/follow-button';
 import { IconSymbol } from '@/components/icon-symbol';
 import { handleOf, useModerationMenu } from '@/components/moderation-menu';
-import { coverPosters, PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
+import { PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
 import { HeroButton, HeroStatusBar, useHeroHeader } from '@/components/title-hero';
 import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { Pressable } from '@/components/pressable';
@@ -227,7 +227,6 @@ export default function UserProfileScreen() {
     <View style={styles.header}>
       <View style={styles.cover}>
         <ProfileHero
-          posters={coverPosters(libraryQ.data)}
           avatarUri={profile?.avatar_url}
           name={name}
           username={profile?.display_name?.trim() ? profile.username : null}>
