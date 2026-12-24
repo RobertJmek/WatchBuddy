@@ -1,5 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { focusManager } from '@tanstack/react-query';
 import * as Sharing from 'expo-sharing';
+import { captureRef } from 'react-native-view-shot';
 
 import RecapScreen from '@/app/recap';
 import { hapticFailure } from '@/lib/haptics';
@@ -12,7 +14,7 @@ const mockBack = jest.fn();
 const mockNavigate = jest.fn();
 let mockReduced = false;
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ back: mockBack, navigate: mockNavigate, canGoBack: () => true }),
+  useRouter: () => ({ back: mockBack, dismissTo: mockNavigate, canGoBack: () => true }),
   useLocalSearchParams: () => ({ year: '2026' }),
   useFocusEffect: () => {},
   Stack: { Screen: () => null },
@@ -160,6 +162,31 @@ it('shares the card as a picture, and says so when it can’t', async () => {
   await act(async () => {});
   fireEvent.press(screen.getByLabelText('Share this card'));
   await waitFor(() => expect(hapticFailure).toHaveBeenCalled());
+});
+
+it('waits for a card to finish arriving before taking its picture', async () => {
+  await open();
+  next();
+  fireEvent.press(screen.getByLabelText('Share this card'));
+  await act(() => jest.advanceTimersByTimeAsync(1500));
+  expect(captureRef).not.toHaveBeenCalled(); // the number is still counting
+  await act(() => jest.advanceTimersByTimeAsync(1000));
+  expect(captureRef).toHaveBeenCalledTimes(1);
+});
+
+it('stays open when the year comes back with fewer cards', async () => {
+  await open();
+  while (!screen.queryByText('Replay')) next();
+  jest.mocked(getYearRecap).mockResolvedValue({ ...year, popular: [], genres: [] });
+  await act(async () => {
+    focusManager.setFocused(false);
+    jest.advanceTimersByTime(120_000);
+    focusManager.setFocused(true);
+    await jest.advanceTimersByTimeAsync(100);
+  });
+  expect(getYearRecap).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Replay')).toBeTruthy(); // the last card there is now
+  focusManager.setFocused(undefined);
 });
 
 it('offers another try when the year can’t load', async () => {

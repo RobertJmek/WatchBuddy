@@ -32,6 +32,7 @@ import { ThemedView } from '@/components/themed-view';
 import { BarButton } from '@/components/bottom-bar';
 import { Hero, Spacing, Type } from '@/constants/theme';
 import { useBottomGap } from '@/hooks/use-bottom-gap';
+import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticTick } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
 import { getYearRecap, recapYear } from '@/lib/year-recap';
@@ -40,6 +41,8 @@ import { getYearRecap, recapYear } from '@/lib/year-recap';
 const CARD_MS = 7000;
 /** A touch longer than this is reading, not a tap. */
 const HOLD_MS = 300;
+/** When everything on a card has arrived and its number has finished counting. */
+const SETTLED_MS = 2000;
 /** How far a finger travels before it is a swipe. */
 const SWIPE = 50;
 
@@ -51,6 +54,7 @@ const SWIPE = 50;
 export default function RecapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const c = useTheme();
   const params = useLocalSearchParams<{ year?: string }>();
   const year = Number(params.year) || recapYear();
   const recap = useQuery({
@@ -58,19 +62,20 @@ export default function RecapScreen() {
     queryFn: () => getYearRecap(year),
   });
   const cards = useMemo(() => recap.data && recapCards(recap.data), [recap.data]);
-  const close = () => (router.canGoBack() ? router.back() : router.navigate('/'));
+  const failed = !cards && recap.isError;
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
     <View style={styles.screen}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={failed ? 'default' : 'light-content'} />
       {cards ? (
         <Story
           cards={cards}
           onClose={close}
-          onLog={recap.data?.titles === 0 ? () => router.navigate('/explore') : undefined}
+          onLog={recap.data?.titles === 0 ? () => router.dismissTo('/explore') : undefined}
         />
       ) : (
-        recap.isError && (
+        failed && (
           <ThemedView style={styles.error}>
             <EmptyState
               icon="calendar"
@@ -86,7 +91,7 @@ export default function RecapScreen() {
         onPress={close}
         accessibilityRole="button"
         accessibilityLabel="Close">
-        <IconSymbol name="xmark" size={24} tintColor={Hero.text} />
+        <IconSymbol name="xmark" size={24} tintColor={failed ? c.text : Hero.text} />
       </Pressable>
     </View>
   );
@@ -105,11 +110,17 @@ function Story({
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const bottom = useBottomGap();
-  const [index, setIndex] = useState(0);
+  const [at, setIndex] = useState(0);
+  // A refetch may answer with fewer cards than the one on screen.
+  const index = Math.min(at, cards.length - 1);
   const [paused, setPaused] = useState(false);
   const last = index === cards.length - 1;
   const page = useRef<View>(null);
   const touch = useRef({ x: 0, y: 0, at: 0 });
+  const shown = useRef(0);
+  useEffect(() => {
+    shown.current = Date.now();
+  }, [index]);
 
   // Someone listening to a card, or who asked for less motion, moves on their own.
   const reduced = useReducedMotion();
@@ -121,7 +132,7 @@ function Story({
   }, []);
   const auto = !reduced && !reader && !last;
 
-  const go = (step: number) => setIndex((i) => Math.min(cards.length - 1, Math.max(0, i + step)));
+  const go = (step: number) => setIndex(Math.min(cards.length - 1, Math.max(0, index + step)));
 
   // What is left of the card's time, so a hold stops the clock instead of restarting it.
   const clock = useRef({ index: -1, left: CARD_MS });
@@ -136,7 +147,7 @@ function Story({
     const { left } = clock.current;
     const start = Date.now();
     progress.set(withTiming(1, { duration: left, easing: Easing.linear }));
-    const timer = setTimeout(() => setIndex((i) => i + 1), left);
+    const timer = setTimeout(() => setIndex(index + 1), left);
     return () => {
       clearTimeout(timer);
       if (clock.current.index === index) clock.current.left = left - (Date.now() - start);
@@ -158,6 +169,8 @@ function Story({
     hapticTick();
     setPaused(true);
     try {
+      for (let wait; (wait = shown.current + SETTLED_MS - Date.now()) > 0;)
+        await new Promise((done) => setTimeout(done, wait));
       const file = await captureRef(page, {
         format: 'jpg',
         quality: 0.92,
@@ -240,7 +253,7 @@ function Pill({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Hero.letterbox },
-  error: { flex: 1, justifyContent: 'center', padding: Spacing.four },
+  error: { flex: 1, justifyContent: 'center', gap: Spacing.four, padding: Spacing.four },
   close: {
     position: 'absolute',
     right: Spacing.three,

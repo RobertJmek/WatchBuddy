@@ -19,6 +19,23 @@ comment on column public.push_tokens.yearly is
 
 grant update (yearly) on public.push_tokens to authenticated;
 
+-- A phone that changes accounts starts over, as register_push_token does for the
+-- other switches; that function stays as shipped builds know it.
+create function public.reset_yearly_switch()
+returns trigger
+language plpgsql set search_path = public
+as $$
+begin
+  new.yearly := null;
+  return new;
+end;
+$$;
+
+create trigger push_tokens_new_owner
+  before update of user_id on public.push_tokens
+  for each row when (new.user_id is distinct from old.user_id)
+  execute function public.reset_yearly_switch();
+
 -- Who has been sent which year. Server-only: RLS on, no policies, no grants.
 create table public.year_recaps (
   user_id uuid not null references auth.users (id) on delete cascade,
