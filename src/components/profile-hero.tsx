@@ -1,42 +1,26 @@
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { IconSymbol } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
 import { HERO_FADE, HeroScrim } from '@/components/title-hero';
 import { Accent, AccentText, Hero, Spacing, Type } from '@/constants/theme';
-import { imageUrl } from '@/lib/tmdb';
 
-export const PROFILE_HERO = 360;
-const COLS = 5;
-const ROWS = 3;
-/** Fewer different posters than this would read as a repeat: one, blurred, instead. */
-const WALL_MIN = 4;
-
-/** What a cover is made of: the favorites first, then whatever else is in the library. */
-export const coverPosters = (
-  library: { is_favorite: boolean; title: { poster_path: string | null } | null }[] = [],
-) =>
-  [...library]
-    .sort((a, b) => Number(b.is_favorite) - Number(a.is_favorite))
-    .flatMap((e) => e.title?.poster_path ?? [])
-    .slice(0, COLS * ROWS);
+export const PROFILE_HERO = 300;
 
 /**
- * The top of a person, built like the top of a title: a wall of their own
- * posters fading into the page, with who they are on it.
+ * The top of a person, built like the top of a title, with who they are on it. The
+ * colour is their own photo's: art from their library passed for a banner they chose.
  */
 export function ProfileHero({
-  posters,
   avatarUri,
   name,
   username,
   onPhoto,
   children,
 }: {
-  posters: string[];
   avatarUri: string | null | undefined;
   name: string;
   /** Left out when the name already is the @username. */
@@ -46,36 +30,23 @@ export function ProfileHero({
   /** On the cover, under the name. */
   children?: ReactNode;
 }) {
-  // The wall runs 50pt past each side; four points of air around every poster.
-  const tile = (useWindowDimensions().width + 100) / COLS - 8;
   const photo = <Avatar uri={avatarUri} name={name} size={96} />;
   return (
     <View style={styles.wrap}>
-      <View
-        style={StyleSheet.absoluteFill}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants">
-        {posters.length >= WALL_MIN ? (
-          <View style={styles.wall}>
-            {Array.from({ length: COLS * ROWS }, (_, i) => (
-              <Image
-                key={i}
-                style={[styles.tile, { width: tile, height: tile * 1.5 }]}
-                source={{ uri: imageUrl(posters[i % posters.length], 'w185') ?? undefined }}
-                contentFit="cover"
-                transition={300}
-              />
-            ))}
-          </View>
-        ) : (
+      {avatarUri && (
+        <>
           <Image
-            style={[StyleSheet.absoluteFill, styles.plain]}
-            source={{ uri: imageUrl(posters[0] ?? null, 'w185') ?? undefined }}
+            style={styles.photo}
+            source={{ uri: avatarUri }}
             contentFit="cover"
-            blurRadius={20}
+            blurRadius={40}
+            transition={300}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           />
-        )}
-      </View>
+          <View style={[StyleSheet.absoluteFill, styles.veil]} />
+        </>
+      )}
       <HeroScrim height={PROFILE_HERO} />
       <View style={styles.row}>
         {onPhoto ? (
@@ -111,24 +82,12 @@ const styles = StyleSheet.create({
     height: PROFILE_HERO,
     overflow: 'hidden',
     justifyContent: 'flex-end',
-    backgroundColor: Hero.letterbox,
+    backgroundColor: Accent,
   },
-  // Bigger than the cover and tilted, so no edge of it shows.
-  wall: {
-    position: 'absolute',
-    top: -70,
-    left: -50,
-    right: -50,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    transform: [{ rotate: '-9deg' }],
-  },
-  tile: {
-    margin: 4,
-    borderRadius: 12,
-    backgroundColor: '#1B1D22',
-  },
-  plain: { backgroundColor: Accent },
+  // iOS darkens the edges of a blurred picture: keep them outside the cover.
+  photo: { position: 'absolute', top: -60, right: -60, bottom: -60, left: -60 },
+  // With the scrim, white text stays at 4.5:1 or more over any photo, pure white included.
+  veil: { backgroundColor: 'rgba(0,0,0,0.25)' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

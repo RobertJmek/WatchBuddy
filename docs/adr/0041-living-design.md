@@ -49,8 +49,9 @@ prototype and asked that no existing gesture, animation or haptic change.
   actions are on the row for screen readers.
 - **Writing a review** is a page (`/write-review`), not a box in a card: large plain
   text on the title's colour, four starters, and a draft that survives closing it.
-- **Profile, View profile and Edit profile** share a cover: a wall of your own posters
-  with the photo and name on it (`components/profile-hero.tsx`). Edit profile previews
+- **Profile, View profile and Edit profile** share a cover: the photo and name on the
+  colours of that photo, or teal without one (`components/profile-hero.tsx`). A wall of posters was tried
+  and dropped: it passed for a banner the person had chosen. Edit profile previews
   what you type.
 - **Every pushed page** uses one frame (`AmbientPage`): a clear header over the colour
   of the page's first poster.
