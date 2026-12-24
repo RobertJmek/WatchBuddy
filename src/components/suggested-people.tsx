@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+// Not React Native's: on Android the Feed's segment swipe took the drag from it.
+import { FlatList } from 'react-native-gesture-handler';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/avatar';
