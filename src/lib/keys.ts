@@ -55,6 +55,10 @@ export const keys = {
    */
   yourWeek: () => ['yourWeek', 2] as const,
 
+  /** One year as a story (ADR 0042). Bare = every year's. */
+  yearRecap: (year?: number) =>
+    year ? (['yearRecap', year] as const) : (['yearRecap'] as const),
+
   // --- reviews -----------------------------------------------------------
   /** Community reviews of a title. Bare invalidates every title's. */
   titleRatings: (titleId?: string) =>
@@ -123,9 +127,13 @@ export const keys = {
  */
 export const invalidateWatches = (client: QueryClient) =>
   Promise.all(
-    [keys.diary(), keys.stats(), keys.seriesPasses(), keys.yourWeek()].map((queryKey) =>
-      client.invalidateQueries({ queryKey }),
-    ),
+    [
+      keys.diary(),
+      keys.stats(),
+      keys.seriesPasses(),
+      keys.yourWeek(),
+      keys.yearRecap(),
+    ].map((queryKey) => client.invalidateQueries({ queryKey })),
   );
 
 /** After a review's text was written, changed or removed, wherever it shows. */

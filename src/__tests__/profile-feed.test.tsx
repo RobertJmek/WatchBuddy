@@ -55,6 +55,19 @@ it('both cards still open when their numbers could not be loaded', async () => {
   expect(mockPush.mock.calls).toEqual([['/stats'], ['/diary']]);
 });
 
+it('opens the year recap in January, and only then', async () => {
+  const month = jest.spyOn(Date.prototype, 'getMonth').mockReturnValue(11);
+  renderApp(<ProfileScreen />);
+  await screen.findByText('Robert');
+  expect(screen.queryByText('See your year in movies and TV')).toBeNull();
+  screen.unmount();
+  month.mockReturnValue(0);
+  renderApp(<ProfileScreen />);
+  fireEvent.press(await screen.findByText('See your year in movies and TV'));
+  expect(mockPush).toHaveBeenCalledWith('/recap');
+  month.mockRestore();
+});
+
 it('shows your favorites, and only those', async () => {
   renderApp(<ProfileScreen />);
   expect(await screen.findByLabelText('Aferim!')).toBeTruthy();

@@ -17,7 +17,7 @@ import { PressScale } from '@/components/press-scale';
 import { ThemedText } from '@/components/themed-text';
 import { FollowCounts, Totals } from '@/components/totals';
 import { ThemedView } from '@/components/themed-view';
-import { PlaceholderBg, Spacing } from '@/constants/theme';
+import { Accent, AccentText, PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
 import { plural, watchTime } from '@/lib/format';
@@ -33,6 +33,7 @@ import { getStats } from '@/lib/stats';
 import { useThemePreference } from '@/lib/theme-preference';
 import { imageUrl } from '@/lib/tmdb';
 import { getDiary } from '@/lib/watches';
+import { recapYear } from '@/lib/year-recap';
 
 const THEME_LABEL = { light: 'Light', dark: 'Dark', system: 'System' } as const;
 
@@ -173,6 +174,22 @@ export default function ProfileScreen() {
             />
           </View>
 
+          {/* The way back to January's push, and the only way in without it. */}
+          {new Date().getMonth() === 0 && (
+            <PressScale
+              style={[styles.card, styles.diary, styles.recap]}
+              onPress={() => router.push('/recap')}
+              accessibilityRole="button">
+              <View style={styles.cardText}>
+                <ThemedText type="subtitle" style={styles.onAccent}>
+                  Your {recapYear()}
+                </ThemedText>
+                <ThemedText style={styles.onAccent}>See your year in movies and TV</ThemedText>
+              </View>
+              <IconSymbol name="chevron.right" size={18} tintColor={AccentText} />
+            </PressScale>
+          )}
+
           <PressScale
             style={[styles.card, { backgroundColor: c.backgroundElement }]}
             onPress={() => router.push('/stats')}
@@ -276,6 +293,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  recap: { backgroundColor: Accent },
+  onAccent: { color: AccentText },
   diary: { flexDirection: 'row', alignItems: 'center' },
   // Wide enough for three posters fanned out, 16pt apart.
   fan: { width: 88, height: 78 },
