@@ -43,6 +43,9 @@ export const keys = {
   following: (userId?: string) =>
     userId ? (['following', userId] as const) : (['following'] as const),
 
+  /** People the viewer may want to follow (ADR 0043). */
+  suggestedPeople: () => ['suggestedPeople'] as const,
+
   // --- feed & notifications ----------------------------------------------
   feed: () => ['feed'] as const,
   notifications: () => ['notifications'] as const,
