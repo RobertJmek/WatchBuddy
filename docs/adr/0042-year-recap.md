@@ -1,6 +1,6 @@
 # ADR 0042 — Year recap
 
-**Status:** accepted · migration 0031 + a new app build (`react-native-view-shot` is native)
+**Status:** accepted · migration 0031 + a new app build (`react-native-view-shot` is native) (1.35.0, PR #155)
 
 ## Context
 

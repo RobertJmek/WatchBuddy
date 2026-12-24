@@ -1,6 +1,6 @@
 # WatchBuddy — Privacy Policy
 
-_Last updated: 16 November 2026_
+_Last updated: 24 December 2026_
 
 WatchBuddy is a personal movie & TV tracking app. This page explains what data
 the app handles and how.
@@ -18,7 +18,11 @@ the app handles and how.
 - **Your activity in the app**: library statuses, watch history, ratings,
   reviews, favorites and follows. This is the product — it exists so the app
   can show it back to you and, where the feature is social by design (public
-  profiles, community ratings), to other signed-in users.
+  profiles, community ratings), to other signed-in users. We also use follows
+  and the number of titles two people have both watched to suggest people to
+  follow; the suggestion shows that number, not the titles. Once a year your
+  own activity is put together as a year recap that only you see, unless you
+  share a card yourself.
 - **Blocks and reports**: the people you have blocked (nobody else sees your
   list; someone you block sees that your profile isn't available to them, so
   they may work out that you blocked them) and the reports you file about a

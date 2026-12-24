@@ -1,6 +1,6 @@
 # ADR 0043 — Suggested people
 
-**Status:** accepted · migration 0032 + an app build
+**Status:** accepted · migration 0032 + an app build (1.35.0, PR #156)
 
 ## Context
 

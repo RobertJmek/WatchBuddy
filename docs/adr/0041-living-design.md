@@ -1,6 +1,6 @@
 # ADR 0041 — Living design: glass, capsules, colour from the art
 
-**Status:** accepted · app only, no backend change · amends ADR 0032 (button
+**Status:** accepted · app only, no backend change (1.35.0, PR #154) · amends ADR 0032 (button
 corners), ADR 0033/0032's "no animation on tab content", ADR 0023 (the tab bar)
 
 ## Context
