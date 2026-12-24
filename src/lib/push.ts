@@ -10,7 +10,8 @@ import { deleteMine, selectMine, updateMine } from '@/lib/viewer';
 /**
  * Push notifications (ADR 0039). The server decides what to send: every row
  * the notification triggers write goes out as a push (migration 0029), plus the
- * Sunday weekly reminder (ADR 0040, migration 0030). This
+ * Sunday weekly reminder (ADR 0040, migration 0030) and January's year recap
+ * (ADR 0042, migration 0031). This
  * module only asks for permission, hands the server this phone's token, keeps
  * the icon badge in step with the unread count and opens what a tap points at.
  */
@@ -27,7 +28,10 @@ export const pushSupported = Platform.OS === 'ios' || Platform.OS === 'android';
 
 export type PushPermission = 'unsupported' | 'undetermined' | 'denied' | 'granted';
 
-export type PushSettings = { replies: boolean; likes: boolean; follows: boolean; weekly: boolean };
+export type PushSettings = Record<
+  'replies' | 'likes' | 'follows' | 'weekly' | 'yearly',
+  boolean
+>;
 
 if (pushSupported) {
   // With the app open the Feed badge already updates live: no banner, no sound.
@@ -54,6 +58,10 @@ async function ensureChannels() {
     }),
     Notifications.setNotificationChannelAsync('weekly', {
       name: 'Weekly reminder',
+      importance: I.DEFAULT,
+    }),
+    Notifications.setNotificationChannelAsync('yearly', {
+      name: 'Year recap',
       importance: I.DEFAULT,
     }),
   ]);
@@ -101,6 +109,11 @@ async function register() {
     p_tz: deviceTimeZone(),
   });
   if (error) throw error;
+  // Tells the server this build can open the year recap (0031). Only while it is
+  // unset: a switch turned off stays off.
+  const { q } = await updateMine('push_tokens', { yearly: true });
+  const { error: failed } = await q.eq('token', await deviceToken()).is('yearly', null);
+  if (failed) throw failed;
 }
 
 /**
@@ -142,7 +155,7 @@ export async function unregisterPush() {
 
 /** This phone's switches; null when it isn't registered. */
 export async function getPushSettings(): Promise<PushSettings | null> {
-  const { q } = await selectMine('push_tokens', 'replies, likes, follows, weekly');
+  const { q } = await selectMine('push_tokens', 'replies, likes, follows, weekly, yearly');
   const { data, error } = await q.eq('token', await deviceToken()).maybeSingle();
   if (error) throw error;
   return (data as PushSettings | null) ?? null;
@@ -159,9 +172,9 @@ export function setAppBadge(count: number) {
   if (pushSupported) Notifications.setBadgeCountAsync(count).catch(() => {});
 }
 
-// The two places a notification row can open, and the weekly reminder's screen;
+// The two places a notification row can open, and the weekly and yearly screens;
 // anything else in `data` is ignored.
-const PUSH_URL = /^\/((review|user)\/[0-9a-f-]{36}|your-week)$/;
+const PUSH_URL = /^\/((review|user)\/[0-9a-f-]{36}|your-week|recap\?year=\d{4})$/;
 
 /**
  * Opens what a tapped push points at — the same screen its in-app row opens.

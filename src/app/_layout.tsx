@@ -192,6 +192,15 @@ function RootNavigator() {
         <Stack.Screen name="blocked" />
         <Stack.Screen name="notification-settings" />
         <Stack.Screen name="your-week" />
+        {/* A full-screen story: it handles its own swipes. */}
+        <Stack.Screen
+          name="recap"
+          options={{
+            animation: 'fade',
+            gestureEnabled: false,
+            statusBarStyle: Platform.OS === 'android' ? 'light' : undefined,
+          }}
+        />
         <Stack.Screen name="about" />
         <Stack.Screen name="library-section" />
         <Stack.Screen name="trending-section" />
