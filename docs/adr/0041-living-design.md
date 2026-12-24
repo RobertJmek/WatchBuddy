@@ -44,7 +44,8 @@ prototype and asked that no existing gesture, animation or haptic change.
   logs what is left (everything aired, when none or all of it is watched).
 - **Reviews**: the score large, like and reply as buttons. A thread names its title.
   Holding a review or a reply opens the title's hold menu (`CardHold`, ADR 0033) with
-  Edit, Copy, Likes, Delete, Report and Block; the three dots are gone. The same
+  Reply first (a list opens the thread ready to type), then Edit, Copy, Likes, Delete,
+  Report and Block; the three dots are gone. The same
   actions are on the row for screen readers.
 - **Writing a review** is a page (`/write-review`), not a box in a card: large plain
   text on the title's colour, four starters, and a draft that survives closing it.

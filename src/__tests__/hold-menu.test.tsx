@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react-native';
-import { Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 
@@ -55,6 +55,13 @@ it('sliding onto a choice and letting go runs it', () => {
   expect(hapticTick).toHaveBeenCalledTimes(2); // Edit, then Delete
   expect(remove).toHaveBeenCalledTimes(1);
   expect(edit).not.toHaveBeenCalled();
+});
+
+it('puts the keyboard away, so it never covers the menu', () => {
+  const dismiss = jest.spyOn(Keyboard, 'dismiss');
+  open();
+  hold();
+  expect(dismiss).toHaveBeenCalled();
 });
 
 it('letting go without moving, or past the menu, chooses nothing', () => {

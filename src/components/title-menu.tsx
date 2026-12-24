@@ -4,6 +4,7 @@ import { BlurTargetView, BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 import { createRef, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Keyboard,
   Platform,
   Share,
   StyleSheet,
@@ -158,6 +159,8 @@ export function setRowDragging(value: boolean) {
 
 function holdStart(box: View | null, held: Held, x: number, y: number) {
   if (rowDragging || (!held.title && held.actions.length === 0)) return;
+  // The menu is laid out on the whole screen; an open keyboard would cover it.
+  Keyboard.dismiss();
   box?.measureInWindow((_x, _y, width, height) =>
     host?.open(held, { x, y, width, height }),
   );

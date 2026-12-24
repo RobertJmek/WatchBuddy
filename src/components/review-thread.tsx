@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
@@ -59,7 +59,14 @@ const formatDay = (iso: string) =>
  * ADR 0005's Library-nested twin at /thread/[ratingId] is gone — notifications
  * moved to the Feed tab, which was the only thing that ever reached it.
  */
-export function ReviewThread({ ratingId }: { ratingId: string }) {
+export function ReviewThread({
+  ratingId,
+  reply = false,
+}: {
+  ratingId: string;
+  /** Opened to answer the review: the keyboard is up from the start. */
+  reply?: boolean;
+}) {
   const c = useTheme();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -82,6 +89,15 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<ReplyItem | null>(null);
   const [sending, setSending] = useState(false);
+  const input = useRef<TextInput>(null);
+  /** Answer one reply, or the review itself (null). */
+  function startReply(to: ReplyItem | null) {
+    setReplyTo(to);
+    // Android's Back hides the keyboard but leaves the field focused, and
+    // focusing it again would do nothing.
+    input.current?.blur();
+    input.current?.focus();
+  }
   const { menu: replyMenu, report, block } = useModerationMenu();
 
   function refresh() {
@@ -109,7 +125,7 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
   // What holding a reply offers.
   function actionsFor(item: ReplyItem): MenuAction[] {
     const actions: MenuAction[] = [
-      { label: 'Reply', icon: 'bubble', run: () => setReplyTo(item) },
+      { label: 'Reply', icon: 'bubble', run: () => startReply(item) },
       {
         label: 'Copy text',
         icon: 'doc.on.doc',
@@ -182,6 +198,7 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
       },
     },
     () => router.back(),
+    () => startReply(null),
   );
 
   // Optimistic like state on the review card, seeded from (and re-synced to) the
@@ -461,6 +478,7 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
             <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
               <SafeAreaView
                 edges={['bottom']}
+                style={keyboard.isVisible && { backgroundColor: c.background }}
                 onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}>
                 {replyTo && (
                   <View style={[styles.replyingTo, { borderTopColor: c.border }]}>
@@ -485,6 +503,8 @@ export function ReviewThread({ ratingId }: { ratingId: string }) {
                     !keyboard.isVisible && { paddingBottom: Spacing.five },
                   ]}>
                   <TextInput
+                    ref={input}
+                    autoFocus={reply}
                     style={[
                       styles.input,
                       { color: c.text, backgroundColor: c.backgroundElement },

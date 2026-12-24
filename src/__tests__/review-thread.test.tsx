@@ -1,3 +1,4 @@
+import { TextInput } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { ReviewThread } from '@/components/review-thread';
@@ -42,9 +43,9 @@ const thread = (isMine: boolean) => ({
     { id: 'p2', userId: 'u2', username: 'maya', display_name: 'Maya', avatar_url: null, body: 'Thanks.', created_at: '2026-12-21', parentReplyId: 'p1', level: 1 as const, replyToUsername: 'tom', isMine: false, isDeleted: false },
   ],
 });
-const open = async (isMine = false) => {
+const open = async (isMine = false, reply = false) => {
   jest.mocked(getReviewThread).mockResolvedValue(thread(isMine) as never);
-  renderApp(<ReviewThread ratingId="r1" />);
+  renderApp(<ReviewThread ratingId="r1" reply={reply} />);
   await screen.findByText('A slow burn.');
 };
 /** The hold menu's choices, as a screen reader gets them: the same list. */
@@ -87,12 +88,31 @@ it('answers one reply', async () => {
   await act(async () => {});
 });
 
+it('answers the review itself, even after picking a reply, with the field ready', async () => {
+  await open();
+  const field = screen.UNSAFE_getByType(TextInput).instance as unknown as { focus: () => void };
+  const focus = jest.spyOn(field, 'focus');
+  choose('Tom: Agreed.', 'Reply');
+  expect(focus).toHaveBeenCalledTimes(1);
+  choose('Review by Maya', 'Reply');
+  expect(focus).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('Replying to @tom')).toBeNull();
+});
+
+it('opens ready to type only when it was opened to reply', async () => {
+  await open(false, true);
+  expect(screen.getByPlaceholderText(/reply/i).props.autoFocus).toBe(true);
+  screen.unmount();
+  await open();
+  expect(screen.getByPlaceholderText(/reply/i).props.autoFocus).toBe(false);
+});
+
 it('offers what fits: your own review can be edited, someone else’s reported', async () => {
   await open(true);
   const names = () =>
     screen.getByLabelText('Review by Maya').props.accessibilityActions.map((a: { name: string }) => a.name);
-  expect(names()).toEqual(['Edit', 'Copy text', 'Delete']);
+  expect(names()).toEqual(['Reply', 'Edit', 'Copy text', 'Delete']);
   screen.unmount();
   await open(false);
-  expect(names()).toEqual(['Copy text', 'Report', 'Block @maya']);
+  expect(names()).toEqual(['Reply', 'Copy text', 'Report', 'Block @maya']);
 });

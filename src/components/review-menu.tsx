@@ -12,7 +12,8 @@ import { getRatedEntity, setReviewText } from '@/lib/ratings';
 
 /**
  * What holding a written review offers, the same on every list and on its
- * thread: Edit and Delete on your own, Report and Block on someone else's.
+ * thread: Reply first, then Edit and Delete on your own, Report and Block on
+ * someone else's.
  * Render `menu` once beside the card (Android's report reasons).
  */
 export function useReviewMenu(
@@ -25,6 +26,8 @@ export function useReviewMenu(
   },
   /** The review is gone from view: a screen that was about it leaves. */
   onGone?: () => void,
+  /** The thread answers in place; a list opens the thread ready to type. */
+  onReply?: () => void,
 ) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -66,6 +69,17 @@ export function useReviewMenu(
     ]);
 
   const actions: MenuAction[] = [
+    {
+      label: 'Reply',
+      icon: 'bubble',
+      run:
+        onReply ??
+        (() =>
+          router.push({
+            pathname: '/review/[ratingId]',
+            params: { ratingId, reply: '1' },
+          })),
+    },
     ...(review.isMine ? [{ label: 'Edit', icon: 'pencil', run: edit } as const] : []),
     {
       label: 'Copy text',

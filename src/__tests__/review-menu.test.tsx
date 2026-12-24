@@ -27,12 +27,18 @@ afterEach(() => jest.clearAllMocks());
 
 it('offers Report and Block on someone else’s review, and no Edit', () => {
   renderApp(<ReviewRow review={review({})} />);
-  expect(choices()).toEqual(['Copy text', 'Report', 'Block @maya']);
+  expect(choices()).toEqual(['Reply', 'Copy text', 'Report', 'Block @maya']);
+});
+
+it('replies from any list: the thread opens ready to type', () => {
+  renderApp(<ReviewRow review={review({})} />);
+  choose('Reply');
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/review/[ratingId]', params: { ratingId: 'r1', reply: '1' } });
 });
 
 it('edits your own from any list', async () => {
   renderApp(<ReviewRow review={review({ isMine: true })} />);
-  expect(choices()).toEqual(['Edit', 'Copy text', 'Delete']);
+  expect(choices()).toEqual(['Reply', 'Edit', 'Copy text', 'Delete']);
   choose('Edit');
   await waitFor(() =>
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/write-review', params: { titleId: 't1', type: 'show' } }),
