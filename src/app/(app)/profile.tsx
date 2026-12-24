@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,6 @@ import { BarButton } from '@/components/bottom-bar';
 import { Button } from '@/components/button';
 import { Group, GroupRow } from '@/components/group';
 import { IconSymbol } from '@/components/icon-symbol';
-import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { PROFILE_HERO, ProfileHero } from '@/components/profile-hero';
 import { HeroButton, HeroStatusBar } from '@/components/title-hero';
 import { PressScale } from '@/components/press-scale';
@@ -23,8 +22,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { plural, watchTime } from '@/lib/format';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
-import { getLibrary } from '@/lib/library';
-import { openTitle } from '@/lib/navigation';
 import { usePullToDismiss } from '@/lib/pull-to-dismiss';
 import { getMyProfile } from '@/lib/profile';
 import { pushSupported } from '@/lib/push';
@@ -69,34 +66,8 @@ export default function ProfileScreen() {
     queryFn: () => getDiary({ limit: RECENT }),
   });
 
-  // The Library's own query, so a heart given anywhere shows here too.
-  const { data: library } = useQuery({ queryKey: keys.library(), queryFn: getLibrary });
-  const favorites = useMemo<PosterItem[]>(
-    () =>
-      (library ?? []).flatMap((e) =>
-        e.is_favorite && e.title ? [{ ...e.title, key: e.id }] : [],
-      ),
-    [library],
-  );
   const { scrollHandler, over } = usePullToDismiss(null, PROFILE_HERO - 60);
   const insets = useSafeAreaInsets();
-  const openPoster = useCallback(
-    (item: PosterItem) =>
-      openTitle(router, {
-        tmdbId: item.tmdb_id,
-        mediaType: item.media_type,
-        name: item.title,
-      }),
-    [router],
-  );
-  const openFavorites = useCallback(
-    () =>
-      router.push({
-        pathname: '/library-section',
-        params: { favorite: 'true', label: 'Favorites' },
-      }),
-    [router],
-  );
 
   useFocusEffect(
     useCallback(() => {
@@ -239,13 +210,6 @@ export default function ProfileScreen() {
             </View>
             <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
           </PressScale>
-
-          <PosterShelf
-            title="Favorites"
-            items={favorites}
-            onPressItem={openPoster}
-            onPressHeader={openFavorites}
-          />
 
           <Group>
             {pushSupported && (

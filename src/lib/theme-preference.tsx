@@ -1,13 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { Appearance } from 'react-native';
+import { Appearance, useColorScheme as useSystemScheme } from 'react-native';
 
 /**
  * User-chosen theme preference, persisted across launches.
  *
  * 'system' defers to the OS (the default). 'light'/'dark' pin the app via
- * RN's Appearance.setColorScheme(), which rewrites what useColorScheme()
- * returns everywhere — so useTheme() and the nav chrome inherit it untouched.
+ * RN's Appearance.setColorScheme(), for what the OS draws (keyboard, alerts).
+ *
+ * The app's own colours come from `scheme` below, never from RN's
+ * useColorScheme(): that one waits for an iOS event, and iOS sends none when it
+ * believes nothing changed, which left half a screen in the old theme.
  */
 export type ThemePreference = 'light' | 'dark' | 'system';
 
@@ -21,6 +24,8 @@ function apply(pref: ThemePreference) {
 
 type ThemePreferenceValue = {
   pref: ThemePreference;
+  /** The one answer every component colours itself by. */
+  scheme: 'light' | 'dark';
   loaded: boolean;
   cycle: () => void;
 };
@@ -36,6 +41,8 @@ export function ThemePreferenceProvider({
 }) {
   const [pref, setPref] = useState<ThemePreference>('system');
   const [loaded, setLoaded] = useState(false);
+  const system = useSystemScheme() === 'dark' ? 'dark' : 'light';
+  const scheme = pref === 'system' ? system : pref;
 
   // Load the saved preference once and apply it BEFORE flipping `loaded`, so
   // the gated first paint already reflects the right scheme (no flash).
@@ -52,20 +59,16 @@ export function ThemePreferenceProvider({
       .finally(() => setLoaded(true));
   }, []);
 
-  // Re-apply and persist on later changes (e.g. the Profile toggle). Skipped
-  // until loaded so it doesn't clobber the initial load above.
-  useEffect(() => {
-    if (!loaded) return;
-    apply(pref);
-    AsyncStorage.setItem(STORAGE_KEY, pref);
-  }, [pref, loaded]);
-
   function cycle() {
-    setPref((current) => CYCLE[(CYCLE.indexOf(current) + 1) % CYCLE.length]);
+    const next = CYCLE[(CYCLE.indexOf(pref) + 1) % CYCLE.length];
+    // Before the render, so 'system' reads the OS and not the theme being left.
+    apply(next);
+    setPref(next);
+    AsyncStorage.setItem(STORAGE_KEY, next);
   }
 
   return (
-    <ThemePreferenceContext.Provider value={{ pref, loaded, cycle }}>
+    <ThemePreferenceContext.Provider value={{ pref, scheme, loaded, cycle }}>
       {children}
     </ThemePreferenceContext.Provider>
   );
@@ -79,4 +82,10 @@ export function useThemePreference() {
     );
   }
   return ctx;
+}
+
+/** The scheme in force. Outside the provider (a component test) it is the OS's. */
+export function useColorScheme() {
+  const system = useSystemScheme() === 'dark' ? 'dark' : 'light';
+  return useContext(ThemePreferenceContext)?.scheme ?? system;
 }
