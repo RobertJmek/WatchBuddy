@@ -1,6 +1,6 @@
 # ADR 0041 — Living design: glass, capsules, colour from the art
 
-**Status:** accepted · app only, no backend change · amends ADR 0032 (button
+**Status:** accepted · app only, no backend change (1.35.0, PR #154) · amends ADR 0032 (button
 corners), ADR 0033/0032's "no animation on tab content", ADR 0023 (the tab bar)
 
 ## Context
@@ -71,7 +71,7 @@ prototype and asked that no existing gesture, animation or haptic change.
 
 - The poster zooming into the title page (`Link.AppleZoom`): iOS 18+ only, and it
   replaces the slide-up and pull-to-close this redesign had to preserve.
-- "People you may know" in the Feed: it has no data behind it and needs a new RPC.
+- "People you may know" in the Feed: it had no data behind it. Built later, ADR 0043.
 
 ## Consequences
 

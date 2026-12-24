@@ -1,5 +1,7 @@
 import type { FeedItem, FeedRow } from '@/lib/feed';
 import type { RawStats } from '@/lib/stats';
+import type { SuggestedPerson } from '@/lib/suggested-people';
+import type { YearRecap } from '@/lib/year-recap';
 import type { YourWeek } from '@/lib/your-week';
 
 /**
@@ -115,32 +117,51 @@ export function parseIdList(data: unknown, rpc: string): string[] {
   return data as string[];
 }
 
+/** Checks on one RPC's payload: its numbers, and the fields each row of a list needs. */
+function shape(rpc: string, data: unknown) {
+  const fail = (what: string): never => {
+    throw new Error(`${rpc} returned an unexpected shape: ${what}`);
+  };
+  if (!data || typeof data !== 'object' || Array.isArray(data)) fail('not an object');
+  const raw = data as Record<string, unknown>;
+  return {
+    raw,
+    fail,
+    numbers(...names: string[]) {
+      for (const key of names) {
+        if (typeof raw[key] !== 'number') fail(`${key} is not a number`);
+      }
+    },
+    rows(key: string, fields: Record<string, 'string' | 'number' | 'boolean'>) {
+      const list = raw[key];
+      if (!Array.isArray(list)) return fail(`${key} is not a list`);
+      for (const row of list) {
+        if (!row || typeof row !== 'object') fail(`${key} has a malformed row`);
+        for (const [field, type] of Object.entries(fields)) {
+          if (typeof (row as Record<string, unknown>)[field] !== type) {
+            fail(`${key}.${field} is not a ${type}`);
+          }
+        }
+      }
+    },
+  };
+}
+
+const TITLE = {
+  title_id: 'string',
+  tmdb_id: 'number',
+  media_type: 'string',
+  title: 'string',
+} as const;
+
 /**
  * The `get_your_week` payload, or a throw naming what was wrong. Checks what the
  * Your week screen dereferences: the counts, and each list row's ids and numbers.
  */
 export function parseYourWeek(data: unknown): YourWeek {
-  const fail = (what: string): never => {
-    throw new Error(`get_your_week returned an unexpected shape: ${what}`);
-  };
-  if (!data || typeof data !== 'object' || Array.isArray(data)) fail('not an object');
-  const raw = data as Record<string, unknown>;
+  const { raw, fail, numbers, rows } = shape('get_your_week', data);
   if (typeof raw.from !== 'string') fail('from is not a string');
-  for (const key of ['episodes', 'movies', 'minutes']) {
-    if (typeof raw[key] !== 'number') fail(`${key} is not a number`);
-  }
-  const rows = (key: string, fields: Record<string, 'string' | 'number'>) => {
-    const list = raw[key];
-    if (!Array.isArray(list)) return fail(`${key} is not a list`);
-    for (const row of list) {
-      if (!row || typeof row !== 'object') fail(`${key} has a malformed row`);
-      for (const [field, type] of Object.entries(fields)) {
-        if (typeof (row as Record<string, unknown>)[field] !== type) {
-          fail(`${key}.${field} is not a ${type}`);
-        }
-      }
-    }
-  };
+  numbers('episodes', 'movies', 'minutes');
   rows('watching', {
     title_id: 'string',
     tmdb_id: 'number',
@@ -153,6 +174,34 @@ export function parseYourWeek(data: unknown): YourWeek {
   for (const f of raw.friends as Record<string, unknown>[]) {
     if (!Array.isArray(f.posters)) fail('friends.posters is not a list');
   }
-  rows('log', { title_id: 'string', tmdb_id: 'number', media_type: 'string', title: 'string' });
+  rows('log', TITLE);
   return raw as unknown as YourWeek;
+}
+
+/** The `get_year_recap` payload, or a throw naming what was wrong. */
+export function parseYearRecap(data: unknown): YearRecap {
+  const { raw, fail, numbers, rows } = shape('get_year_recap', data);
+  numbers('year', 'minutes', 'episodes', 'movies', 'titles', 'rated_titles', 'streak');
+  if (!Array.isArray(raw.months) || raw.months.length !== 12) fail('months is not 12 numbers');
+  rows('movie_list', TITLE);
+  rows('shows', { ...TITLE, episodes: 'number' });
+  rows('rated', { ...TITLE, value: 'number' });
+  rows('genres', { name: 'string', count: 'number' });
+  rows('popular', { ...TITLE, seen: 'boolean' });
+  return raw as unknown as YearRecap;
+}
+
+/** Every row `get_suggested_people` returned, or a throw naming what was wrong. */
+export function parseSuggestedPeople(data: unknown): SuggestedPerson[] {
+  const { raw, fail, rows } = shape('get_suggested_people', { people: data ?? [] });
+  rows('people', {
+    id: 'string',
+    username: 'string',
+    follows_you: 'boolean',
+    mutuals: 'number',
+    shared_titles: 'number',
+  });
+  const people = raw.people as SuggestedPerson[];
+  if (people.some((p) => !Array.isArray(p.mutual_names))) fail('mutual_names is not a list');
+  return people;
 }

@@ -23,6 +23,7 @@ const ROWS: { key: keyof PushSettings; label: string; note: string }[] = [
   { key: 'likes', label: 'Likes', note: 'At most one per review an hour' },
   { key: 'follows', label: 'New followers', note: 'At most one an hour' },
   { key: 'weekly', label: 'Weekly reminder', note: 'Sunday evening: what you watched this week' },
+  { key: 'yearly', label: 'Year recap', note: 'Once a year, in January: your year in movies and TV' },
 ];
 
 /**

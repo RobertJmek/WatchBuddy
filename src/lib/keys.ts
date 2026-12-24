@@ -43,6 +43,9 @@ export const keys = {
   following: (userId?: string) =>
     userId ? (['following', userId] as const) : (['following'] as const),
 
+  /** People the viewer may want to follow (ADR 0043). */
+  suggestedPeople: () => ['suggestedPeople'] as const,
+
   // --- feed & notifications ----------------------------------------------
   feed: () => ['feed'] as const,
   notifications: () => ['notifications'] as const,
@@ -54,6 +57,10 @@ export const keys = {
    * payload-shape version (the cache is persisted): bump it if the shape changes.
    */
   yourWeek: () => ['yourWeek', 2] as const,
+
+  /** One year as a story (ADR 0042). Bare = every year's. */
+  yearRecap: (year?: number) =>
+    year ? (['yearRecap', year] as const) : (['yearRecap'] as const),
 
   // --- reviews -----------------------------------------------------------
   /** Community reviews of a title. Bare invalidates every title's. */
@@ -123,9 +130,13 @@ export const keys = {
  */
 export const invalidateWatches = (client: QueryClient) =>
   Promise.all(
-    [keys.diary(), keys.stats(), keys.seriesPasses(), keys.yourWeek()].map((queryKey) =>
-      client.invalidateQueries({ queryKey }),
-    ),
+    [
+      keys.diary(),
+      keys.stats(),
+      keys.seriesPasses(),
+      keys.yourWeek(),
+      keys.yearRecap(),
+    ].map((queryKey) => client.invalidateQueries({ queryKey })),
   );
 
 /** After a review's text was written, changed or removed, wherever it shows. */
