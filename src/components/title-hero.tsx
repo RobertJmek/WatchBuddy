@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from 'expo-router';
 import { Platform, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconSymbol, type IconName } from '@/components/icon-symbol';
 import { Pressable } from '@/components/pressable';
@@ -40,7 +41,20 @@ export function HeroStatusBar({ over }: { over: boolean }) {
   const dark = useColorScheme() === 'dark';
   const focused = useIsFocused();
   const light = (over && focused) || dark;
-  return <StatusBar barStyle={light ? 'light-content' : 'dark-content'} animated />;
+  const c = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <>
+      <StatusBar barStyle={light ? 'light-content' : 'dark-content'} animated />
+      {/* Past the picture the page itself scrolls under the clock. */}
+      {!over && (
+        <View
+          pointerEvents="none"
+          style={[styles.statusStrip, { height: insets.top, backgroundColor: c.background }]}
+        />
+      )}
+    </>
+  );
 }
 
 /** The header of a page that opens on a hero: only its buttons, over the picture. */
@@ -168,6 +182,7 @@ function Score({ name, value, count }: { name: string; value: number; count?: nu
 }
 
 const styles = StyleSheet.create({
+  statusStrip: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1 },
   button: {
     width: 40,
     height: 40,

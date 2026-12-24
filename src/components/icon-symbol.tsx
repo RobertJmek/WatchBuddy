@@ -47,7 +47,10 @@ type Props = {
 export function IconSymbol({ name, size, tintColor }: Props) {
   // Decoration: the control around it carries the label, and a screen reader
   // would otherwise read the icon font's private glyph after it.
-  const hidden = { accessible: false, accessibilityLabel: '' };
+  const hidden = {
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no',
+  } as const;
   // Feather has no shelf of books.
   if (name === 'books.vertical') {
     return <Ionicons name="library-outline" size={size} color={tintColor} {...hidden} />;
