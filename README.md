@@ -120,7 +120,7 @@ iOS equivalent of this file — on iPhone, use the App Store link above.
   beside the TMDB/IMDb badges.
 - **Community reviews** — read everyone's written reviews on a title, with **people you follow
   surfaced first**; preview on the detail screen and a full `See all` reviews screen.
-- **Report and block** — every review, reply and profile has a **⋯** menu with **Report**
+- **Report and block** — hold a review or reply, or tap **⋯** on a profile, for **Report**
   (spam, harassment, spoilers or other; the item disappears for you at once) and **Block**.
   A block is **mutual**: you stop seeing each other's reviews, replies, likes and activity,
   you stop following each other, and neither of you can follow, reply to or like the other.

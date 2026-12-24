@@ -21,7 +21,7 @@ prototype and asked that no existing gesture, animation or haptic change.
   pager's scroll position on the UI thread, so it follows the finger.
 - **The tab bar floats.** Everything that scrolls in a tab pads its end by
   `useTabBarSpace()`.
-- **Ambient colour**: the front poster, blurred, behind the top of each tab. Its
+- **Ambient colour**: the front poster, blurred, behind the top of each page. Its
   veil (80 % dark, 85 % light) is what keeps text at 4.5:1 over any art.
 - **Buttons and fields are capsules**, cards 24–28pt, posters 14pt. Rows that belong
   together sit in one card (`components/group.tsx`); what comes up over a page is a
@@ -43,6 +43,16 @@ prototype and asked that no existing gesture, animation or haptic change.
 - **Season page**: Log on each episode, − ✓ + once watched, and a pinned button that
   logs what is left (everything aired, when none or all of it is watched).
 - **Reviews**: the score large, like and reply as buttons. A thread names its title.
+  Holding a review or a reply opens the title's hold menu (`CardHold`, ADR 0033) with
+  Edit, Copy, Likes, Delete, Report and Block; the three dots are gone. The same
+  actions are on the row for screen readers.
+- **Writing a review** is a page (`/write-review`), not a box in a card: large plain
+  text on the title's colour, four starters, and a draft that survives closing it.
+- **Profile, View profile and Edit profile** share a cover: a wall of your own posters
+  with the photo and name on it (`components/profile-hero.tsx`). Edit profile previews
+  what you type.
+- **Every pushed page** uses one frame (`AmbientPage`): a clear header over the colour
+  of the page's first poster.
 - **Statistics**: watch time first, then one chart per question.
 - **Search** has Movies & TV | People. A leading `@` still means people.
 - **Tests**: Jest + React Native Testing Library, in CI. They lock the rating drag,
