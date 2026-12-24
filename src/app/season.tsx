@@ -3,19 +3,23 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { FlatList, StyleSheet, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 
+import { BarButton, BottomBar } from '@/components/bottom-bar';
+import { IconSymbol } from '@/components/icon-symbol';
+import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
+import { Progress } from '@/components/progress';
 import { RowSkeletonList } from '@/components/skeleton';
 import { SwipeToLogRow } from '@/components/swipe-to-log-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Accent, AccentText, NeutralBorder, PlaceholderBg, Spacing } from '@/constants/theme';
+import { Accent, AccentText, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticSuccess, hapticTick, hapticUndo } from '@/lib/haptics';
 import { calendarDate } from '@/lib/stats';
 import { fetchSeason, imageUrl, type EpisodeRow } from '@/lib/tmdb';
 import { keys } from '@/lib/keys';
-import { useBottomGap } from '@/hooks/use-bottom-gap';
 import {
   airedOnly,
   getEpisodeWatchCounts,
@@ -23,8 +27,6 @@ import {
   logManyEpisodeWatches,
   removeOneEpisodeWatch,
 } from '@/lib/watches';
-
-const ACTIVE = Accent;
 
 /** "Jan 20, 2008 · 59 min", from whichever of the two the catalog has. */
 function episodeMeta(ep: EpisodeRow) {
@@ -42,15 +44,15 @@ function episodeMeta(ep: EpisodeRow) {
 }
 
 export default function SeasonScreen() {
-  const bottomGap = useBottomGap();
-  const { tmdbId, seasonNumber, name } = useLocalSearchParams<{
+  const { tmdbId, seasonNumber, name, show } = useLocalSearchParams<{
     tmdbId: string;
     seasonNumber: string;
     name?: string;
+    /** The series' own name. */
+    show?: string;
   }>();
 
   const queryClient = useQueryClient();
-  const c = useTheme();
   const [episodes, setEpisodes] = useState<EpisodeRow[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
 
@@ -115,27 +117,36 @@ export default function SeasonScreen() {
   }
 
   // A whole-season log covers only what has aired (see `isAired`); a single
-  // episode's `+` is still yours to press on anything.
+  // episode's Log is still yours to press on anything. Halfway through, it logs
+  // what is left; before the first episode or after the last, all of it.
   const aired = airedOnly(episodes);
+  const left = aired.filter((e) => !counts[e.id]);
+  const partly = left.length > 0 && left.length < aired.length;
+  const batch = partly ? left : aired;
+  const batchLabel = partly
+    ? `Log the ${left.length === 1 ? 'episode' : `${left.length} episodes`} left`
+    : left.length === 0 && aired.length > 0
+      ? 'Log whole season again'
+      : 'Log whole season';
 
   async function logWholeSeason() {
-    if (seasonBusy || aired.length === 0) return;
+    if (seasonBusy || batch.length === 0) return;
     setSeasonBusy(true);
     hapticSuccess();
     setCounts((c) => {
       const next = { ...c };
-      for (const e of aired) next[e.id] = (next[e.id] ?? 0) + 1;
+      for (const e of batch) next[e.id] = (next[e.id] ?? 0) + 1;
       return next;
     });
     try {
       await logManyEpisodeWatches(
-        aired.map((e) => ({ id: e.id, title_id: e.title_id })),
+        batch.map((e) => ({ id: e.id, title_id: e.title_id })),
       );
       invalidateWatchData();
     } catch {
       setCounts((c) => {
         const next = { ...c };
-        for (const e of aired) next[e.id] = Math.max(0, (next[e.id] ?? 0) - 1);
+        for (const e of batch) next[e.id] = Math.max(0, (next[e.id] ?? 0) - 1);
         return next;
       });
       hapticFailure();
@@ -144,6 +155,7 @@ export default function SeasonScreen() {
     }
   }
 
+  const nextUp = left[0]?.id;
   const watchedCount = episodes.filter((e) => (counts[e.id] ?? 0) > 0).length;
 
   return (
@@ -154,153 +166,176 @@ export default function SeasonScreen() {
       ) : error ? (
         <ThemedText themeColor="danger" style={styles.error}>{error}</ThemedText>
       ) : (
-        <FlatList
-          data={episodes}
-          keyExtractor={(e) => e.id}
-          contentContainerStyle={[styles.list, { paddingBottom: bottomGap }]}
-          ListHeaderComponent={
-            <View style={styles.header}>
-              <ThemedText type="small" style={styles.count}>
-                {watchedCount} / {episodes.length} watched
+        <>
+          <View style={styles.header}>
+            <View style={styles.headerLine}>
+              <ThemedText themeColor="textSecondary" numberOfLines={1} style={styles.show}>
+                {show}
               </ThemedText>
-              <Pressable
-                style={[
-                  styles.seasonButton,
-                  (seasonBusy || aired.length === 0) && styles.busy,
-                ]}
-                onPress={logWholeSeason}
-                disabled={seasonBusy || aired.length === 0}
-                accessibilityRole="button"
-                accessibilityLabel="Log whole season"
-                accessibilityState={{
-                  disabled: seasonBusy || aired.length === 0,
-                  busy: seasonBusy,
-                }}>
-                <ThemedText style={styles.seasonButtonText}>
-                  ＋ Log whole season
-                </ThemedText>
-              </Pressable>
+              <ThemedText type="label">
+                {`${watchedCount} of ${episodes.length}`}
+              </ThemedText>
             </View>
-          }
-          renderItem={({ item }) => {
-            const n = counts[item.id] ?? 0;
-            return (
-              // Swipe mirrors the +/− buttons: right → log this episode, left →
-              // remove the most recent watch. Both affordances stay. An opaque
-              // row background keeps the reveal from bleeding through.
-              <SwipeToLogRow
+            <Progress share={episodes.length ? watchedCount / episodes.length : 0} />
+          </View>
+          <FlatList
+            data={episodes}
+            keyExtractor={(e) => e.id}
+            contentContainerStyle={styles.list}
+            renderItem={({ item }) => (
+              <Episode
+                ep={item}
+                n={counts[item.id] ?? 0}
+                next={item.id === nextUp}
                 onLog={() => addWatch(item)}
-                logLabel="Log episode"
-                onUndo={n > 0 ? () => removeWatch(item) : undefined}>
-                <View style={[styles.row, { backgroundColor: c.background }]}>
-                  <Pressable
-                    style={[styles.check, n > 0 && styles.checkOn]}
-                    onPress={() => addWatch(item)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      n === 0 ? 'Log this episode' : `Watched ${n} times, log again`
-                    }
-                    accessibilityState={{ selected: n > 0 }}
-                    // The swipe's two directions, on the row's focusable
-                    // element (a screen reader only exposes the focused
-                    // element's actions, so `SwipeToLogRow` can't carry them).
-                    // Both already have tap buttons here — the ✓ and the − —
-                    // but keeping the same action vocabulary everywhere means
-                    // a swipe row behaves the same way on every screen.
-                    accessibilityActions={
-                      n > 0
-                        ? [
-                            { name: 'log', label: 'Log episode' },
-                            { name: 'undo', label: 'Undo' },
-                          ]
-                        : [{ name: 'log', label: 'Log episode' }]
-                    }
-                    onAccessibilityAction={({ nativeEvent }) => {
-                      if (nativeEvent.actionName === 'log') addWatch(item);
-                      else if (nativeEvent.actionName === 'undo') removeWatch(item);
-                    }}>
-                    <ThemedText style={n > 0 ? styles.badgeOn : styles.badgeOff}>
-                      {n === 0 ? '' : n === 1 ? '✓' : `×${n}`}
-                    </ThemedText>
-                  </Pressable>
-                  <Image
-                    style={styles.still}
-                    source={{ uri: imageUrl(item.still_path, 'w185') ?? undefined }}
-                    contentFit="cover"
-                    transition={150}
-                  />
-                  <ThemedView style={styles.rowText}>
-                    <ThemedText type="smallBold" numberOfLines={2}>
-                      {item.episode_number}. {item.name ?? 'Episode'}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {episodeMeta(item)}
-                    </ThemedText>
-                  </ThemedView>
-                  {n > 0 && (
-                    <Pressable
-                      style={styles.minus}
-                      onPress={() => removeWatch(item)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Remove one watch of this episode">
-                      <ThemedText style={styles.minusText}>−</ThemedText>
-                    </Pressable>
-                  )}
-                </View>
-              </SwipeToLogRow>
-            );
-          }}
-        />
+                onUndo={() => removeWatch(item)}
+              />
+            )}
+          />
+          <BottomBar divided>
+            <BarButton
+              title={`＋ ${batchLabel}`}
+              accessibilityLabel={batchLabel}
+              // One teal button at a time: the next episode's Log comes first.
+              secondary={partly || left.length === 0}
+              onPress={logWholeSeason}
+              busy={seasonBusy}
+              disabled={aired.length === 0}
+            />
+          </BottomBar>
+        </>
       )}
     </ThemedView>
   );
 }
 
+/**
+ * One episode. Not watched: a Log button, teal on the next one up. Watched: how
+ * many times, between a minus and a plus. A swipe right logs, left takes back.
+ */
+function Episode({
+  ep,
+  n,
+  next,
+  onLog,
+  onUndo,
+}: {
+  ep: EpisodeRow;
+  n: number;
+  next: boolean;
+  onLog: () => void;
+  onUndo: () => void;
+}) {
+  const c = useTheme();
+  const num = ep.episode_number;
+  const seen = n > 0;
+  // The swipe's two directions, on a focusable element of the row (ADR 0018).
+  const actions = {
+    accessibilityActions: seen
+      ? [
+          { name: 'log', label: 'Log episode' },
+          { name: 'undo', label: 'Undo' },
+        ]
+      : [{ name: 'log', label: 'Log episode' }],
+    onAccessibilityAction: ({ nativeEvent }: { nativeEvent: { actionName: string } }) => {
+      if (nativeEvent.actionName === 'log') onLog();
+      else if (nativeEvent.actionName === 'undo') onUndo();
+    },
+  };
+  return (
+    // An opaque row background keeps the reveal from bleeding through.
+    <SwipeToLogRow onLog={onLog} logLabel="Log episode" onUndo={seen ? onUndo : undefined}>
+      <View style={[styles.row, { backgroundColor: c.background }]}>
+        <Image
+          style={[styles.still, { backgroundColor: c.backgroundElement }, seen && styles.seen]}
+          source={{ uri: imageUrl(ep.still_path, 'w300') ?? undefined }}
+          contentFit="cover"
+          transition={150}
+        />
+        <View style={styles.rowText}>
+          <ThemedText
+            type="smallBold"
+            themeColor={seen ? 'textSecondary' : 'text'}
+            numberOfLines={2}>
+            {num}. {ep.name ?? 'Episode'}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {episodeMeta(ep)}
+          </ThemedText>
+        </View>
+        {seen ? (
+          <Animated.View
+            entering={ZoomIn.springify().damping(18).stiffness(260)}
+            style={[styles.stepper, { backgroundColor: c.backgroundElement }]}>
+            <Pressable
+              onPress={onUndo}
+              style={styles.step}
+              hitSlop={{ top: 6, bottom: 6, left: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove one watch of episode ${num}`}>
+              <ThemedText type="label" themeColor="textSecondary">
+                −
+              </ThemedText>
+            </Pressable>
+            <View
+              accessible
+              accessibilityLabel={`Episode ${num}, watched ${n === 1 ? 'once' : `${n} times`}`}>
+              {n === 1 ? (
+                <IconSymbol name="checkmark" size={18} tintColor={c.tint} />
+              ) : (
+                <ThemedText type="smallBold" themeColor="tint">
+                  ×{n}
+                </ThemedText>
+              )}
+            </View>
+            <Pressable
+              onPress={onLog}
+              style={styles.step}
+              hitSlop={{ top: 6, bottom: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Log episode ${num} again`}
+              {...actions}>
+              <ThemedText type="label" themeColor="textSecondary">
+                +
+              </ThemedText>
+            </Pressable>
+          </Animated.View>
+        ) : (
+          <PressScale
+            onPress={onLog}
+            hitSlop={6}
+            style={[styles.log, { backgroundColor: next ? Accent : c.backgroundSelected }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Log episode ${num}${ep.name ? `, ${ep.name}` : ''}`}
+            {...actions}>
+            <ThemedText type="smallBold" style={{ color: next ? AccentText : c.text }}>
+              ＋ Log
+            </ThemedText>
+          </PressScale>
+        )}
+      </View>
+    </SwipeToLogRow>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  list: { padding: Spacing.three, gap: Spacing.three },
-  header: { gap: Spacing.two, marginBottom: Spacing.two },
-  count: { opacity: 0.7 },
-  seasonButton: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-    backgroundColor: ACTIVE,
-  },
-  seasonButtonText: { color: AccentText, fontWeight: '600' },
-  busy: { opacity: 0.6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  check: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 2,
-    borderColor: ACTIVE,
+  header: { paddingHorizontal: Spacing.three, paddingVertical: 12, gap: Spacing.two },
+  headerLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  show: { flex: 1 },
+  list: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.three },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  still: { width: 112, height: 63, borderRadius: 14 },
+  seen: { opacity: 0.55 },
+  rowText: { flex: 1, gap: Spacing.half },
+  log: {
+    height: 38,
+    borderRadius: 19,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkOn: { backgroundColor: ACTIVE },
-  badgeOn: { color: AccentText, fontWeight: '700', fontSize: 13 },
-  badgeOff: { color: 'transparent' },
-  still: {
-    width: 96,
-    height: 54,
-    borderRadius: Spacing.two,
-    backgroundColor: PlaceholderBg,
-  },
-  rowText: { flex: 1, gap: Spacing.half, backgroundColor: 'transparent' },
-  minus: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: NeutralBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  minusText: { fontSize: 18, opacity: 0.7 },
+  stepper: { height: 38, borderRadius: 19, flexDirection: 'row', alignItems: 'center' },
+  step: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
   error: { margin: Spacing.three },
 });

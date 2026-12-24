@@ -8,7 +8,7 @@ import { IconSymbol } from '@/components/icon-symbol';
 import { handleOf, useModerationMenu } from '@/components/moderation-menu';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticFailure, hapticToggle } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
@@ -130,39 +130,37 @@ export const ReviewRow = memo(function ReviewRow({
       <View style={styles.top}>
         <Avatar uri={review.avatar_url} name={name} />
         <View style={styles.who}>
-          <View>
-            <ThemedText type="smallBold" numberOfLines={1}>
-              {name}
-            </ThemedText>
-            {titleName ? (
-              <Pressable onPress={onTitlePress} hitSlop={6} disabled={!onTitlePress}>
-                <ThemedText type="small" numberOfLines={1}>
-                  <ThemedText type="small" style={{ color: c.textSecondary }}>
-                    on{' '}
-                  </ThemedText>
-                  <ThemedText type="smallBold">{titleName}</ThemedText>
-                </ThemedText>
-              </Pressable>
-            ) : null}
-          </View>
-          <ThemedText type="small" style={{ color: c.textSecondary }}>
-            {review.username ? `@${review.username}` : ''}
-            {review.isMine ? ' · You' : review.is_following ? ' · Following' : ''}
+          <ThemedText type="label" numberOfLines={1}>
+            {name}
+          </ThemedText>
+          {titleName ? (
+            <Pressable onPress={onTitlePress} hitSlop={6} disabled={!onTitlePress}>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                on <ThemedText type="smallBold">{titleName}</ThemedText>
+              </ThemedText>
+            </Pressable>
+          ) : null}
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {[review.isMine ? 'You' : review.is_following ? 'Following' : null, formatDate(review.updated_at)]
+              .filter(Boolean)
+              .join(' · ')}
           </ThemedText>
         </View>
-        <View style={[styles.score, { borderColor: c.glow }]}>
-          <ThemedText type="smallBold" style={{ color: c.glow }}>
+        <View
+          style={styles.score}
+          accessible
+          accessibilityLabel={`Rated ${review.value} out of 10`}>
+          <ThemedText themeColor="glow" style={styles.scoreValue}>
             {review.value}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            /10
           </ThemedText>
         </View>
       </View>
 
-      <ThemedText style={styles.text}>{review.review}</ThemedText>
+      <ThemedText>{review.review}</ThemedText>
       <View style={styles.footer}>
-        <ThemedText type="small" style={[styles.date, { color: c.textSecondary }]}>
-          {formatDate(review.updated_at)}
-        </ThemedText>
-        <View style={styles.actions}>
         {showThreadAction && (
           <Pressable
             onPress={() =>
@@ -172,7 +170,7 @@ export const ReviewRow = memo(function ReviewRow({
               })
             }
             hitSlop={10}
-            style={styles.likeBtn}
+            style={[styles.action, { backgroundColor: c.backgroundSelected }]}
             accessibilityRole="button"
             accessibilityLabel={
               review.replyCount > 0
@@ -194,7 +192,7 @@ export const ReviewRow = memo(function ReviewRow({
             <Pressable
               onLongPress={openLikers}
               hitSlop={10}
-              style={styles.likeBtn}
+              style={[styles.action, { backgroundColor: c.backgroundSelected }]}
               accessibilityRole="button"
               accessibilityLabel={`${likes} likes`}
               accessibilityHint="Opens the list of people who liked this">
@@ -209,7 +207,7 @@ export const ReviewRow = memo(function ReviewRow({
             onPress={toggleLike}
             onLongPress={openLikers}
             hitSlop={10}
-            style={styles.likeBtn}
+            style={[styles.action, { backgroundColor: c.backgroundSelected }]}
             accessibilityRole="button"
             accessibilityLabel={liked ? 'Unlike review' : 'Like review'}
             accessibilityState={{ selected: liked }}
@@ -234,13 +232,12 @@ export const ReviewRow = memo(function ReviewRow({
           <Pressable
             onPress={openOptions}
             hitSlop={10}
-            style={styles.likeBtn}
+            style={styles.options}
             accessibilityRole="button"
             accessibilityLabel="Review options">
             <IconSymbol name="ellipsis" size={16} tintColor={c.textSecondary} />
           </Pressable>
         )}
-        </View>
       </View>
     </Pressable>
     {/* Outside the card: a Modal's React children would otherwise bubble
@@ -251,24 +248,22 @@ export const ReviewRow = memo(function ReviewRow({
 });
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 24, padding: Spacing.three, gap: Spacing.two },
-  top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  card: { borderRadius: 24, padding: Spacing.three, gap: 12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   who: { flex: 1 },
-  score: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  text: { lineHeight: 21 },
-  footer: {
+  score: { flexDirection: 'row', alignItems: 'baseline' },
+  scoreValue: { fontFamily: Type.display, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  // The heart and the replies are buttons, so they look like ones.
+  action: {
+    minWidth: 48,
+    height: 36,
+    borderRadius: 18,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 6,
   },
-  date: { opacity: 0.8 },
-  likeBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.half },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  options: { marginLeft: 'auto', width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
 });

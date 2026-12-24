@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -9,6 +9,7 @@ import { Ambient } from '@/components/ambient';
 import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { IconSymbol } from '@/components/icon-symbol';
+import { PosterShelf, type PosterItem } from '@/components/poster-shelf';
 import { PressScale } from '@/components/press-scale';
 import { Pressable } from '@/components/pressable';
 import { ThemedText } from '@/components/themed-text';
@@ -17,8 +18,11 @@ import { TopSafeAreaView } from '@/components/top-safe-area';
 import { PlaceholderBg, Spacing } from '@/constants/theme';
 import { useTabBarSpace } from '@/hooks/use-tab-bar-space';
 import { useTheme } from '@/hooks/use-theme';
+import { plural, watchTime } from '@/lib/format';
 import { keys } from '@/lib/keys';
 import { useAuth } from '@/lib/auth-context';
+import { getLibrary } from '@/lib/library';
+import { openTitle } from '@/lib/navigation';
 import { getMyProfile } from '@/lib/profile';
 import { pushSupported } from '@/lib/push';
 import { getFollowCounts } from '@/lib/social';
@@ -31,9 +35,6 @@ const THEME_LABEL = { light: 'Light', dark: 'Dark', system: 'System' } as const;
 
 /** Enough watches to find a few different posters among them. */
 const RECENT = 20;
-
-const plural = (n: number, noun: string) =>
-  `${n.toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`;
 
 export default function ProfileScreen() {
   const { session, signOut } = useAuth();
@@ -64,6 +65,27 @@ export default function ProfileScreen() {
     queryFn: () => getDiary({ limit: RECENT }),
   });
 
+  // The Library's own query, so a heart given anywhere shows here too.
+  const { data: library } = useQuery({ queryKey: keys.library(), queryFn: getLibrary });
+  const favorites = useMemo<PosterItem[]>(
+    () =>
+      (library ?? []).flatMap((e) => (e.is_favorite && e.title ? [{ ...e.title, key: e.id }] : [])),
+    [library],
+  );
+  const openPoster = useCallback(
+    (item: PosterItem) =>
+      openTitle(router, { tmdbId: item.tmdb_id, mediaType: item.media_type, name: item.title }),
+    [router],
+  );
+  const openFavorites = useCallback(
+    () =>
+      router.push({
+        pathname: '/library-section',
+        params: { favorite: 'true', label: 'Favorites' },
+      }),
+    [router],
+  );
+
   useFocusEffect(
     useCallback(() => {
       refetch();
@@ -73,9 +95,8 @@ export default function ProfileScreen() {
     }, [refetch, refetchCounts, refetchStats, refetchRecent]),
   );
 
-  const days = Math.floor((stats?.totalMinutes ?? 0) / 1440);
   const totals = stats && [
-    `${plural(days || Math.floor(stats.totalMinutes / 60), days ? 'day' : 'hour')} watched`,
+    `${watchTime(stats.totalMinutes)} watched`,
     plural(stats.totalMovieWatches, 'movie'),
     plural(stats.totalEpisodeWatches, 'episode'),
   ];
@@ -231,6 +252,13 @@ export default function ProfileScreen() {
             </View>
             <IconSymbol name="chevron.right" size={18} tintColor={c.textSecondary} />
           </PressScale>
+
+          <PosterShelf
+            title="Favorites"
+            items={favorites}
+            onPressItem={openPoster}
+            onPressHeader={openFavorites}
+          />
 
           <View style={[styles.group, { backgroundColor: c.backgroundElement }]}>
             <Pressable

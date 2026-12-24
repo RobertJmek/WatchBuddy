@@ -35,7 +35,16 @@ import {
  * Both are optimistic: a whole series takes seconds to write, so N changes on
  * the tap and a failed write puts it back.
  */
-export type Passes = { airedIds: string[]; passes: number; lastAt: string | null };
+export type Passes = {
+  airedIds: string[];
+  passes: number;
+  lastAt: string | null;
+  /**
+   * Episodes seen at least once, by season number. Optional: a cache written by
+   * a version before 0041 has none until it refetches.
+   */
+  watched?: Record<number, number>;
+};
 
 /** A full-series watch excludes "Specials" (season 0). */
 const mainSeasons = (seasons: SeasonRow[]) =>
@@ -60,7 +69,11 @@ export function seriesPassesOptions(titleId: string, tmdbId: number, seasons: Se
         getLastEpisodeWatchAt(titleId),
       ]);
       const airedIds = airedOnly(all).map((e) => e.id);
-      return { airedIds, passes: seriesPasses(airedIds, counts), lastAt };
+      const watched: Record<number, number> = {};
+      for (const e of all) {
+        watched[e.season_number] = (watched[e.season_number] ?? 0) + (counts.has(e.id) ? 1 : 0);
+      }
+      return { airedIds, passes: seriesPasses(airedIds, counts), lastAt, watched };
     },
     enabled: seasonNumbers.length > 0,
   };
@@ -124,6 +137,7 @@ export function TvWatchBar({
       }
       hapticSuccess();
       queryClient.setQueryData<Passes>(key, {
+        ...prev,
         airedIds,
         passes: (prev?.passes ?? 0) + 1,
         lastAt: new Date().toISOString(),

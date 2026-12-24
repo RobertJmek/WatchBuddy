@@ -391,12 +391,16 @@ export function RatingBar({
                 disabled={saving}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: saving, busy: saving }}>
-                <ThemedText type="small" themeColor="tint">
+                <ThemedText type="smallBold" style={{ color: AccentText }}>
                   Save
                 </ThemedText>
               </Pressable>
-              <Pressable onPress={() => setEditing(false)} disabled={saving}>
-                <ThemedText type="small">Cancel</ThemedText>
+              <Pressable
+                onPress={() => setEditing(false)}
+                disabled={saving}
+                hitSlop={12}
+                accessibilityRole="button">
+                <ThemedText type="smallBold" themeColor="textSecondary">Cancel</ThemedText>
               </Pressable>
             </View>
           </>
@@ -410,10 +414,10 @@ export function RatingBar({
             onPress={startEditing}
             accessibilityRole="button"
             accessibilityHint="Edits your review">
-            <ThemedText type="meta" style={{ color: c.textSecondary }}>
+            <ThemedText type="smallBold" themeColor="textSecondary">
               Your review
             </ThemedText>
-            <ThemedText style={styles.reviewText}>{review}</ThemedText>
+            <ThemedText>{review}</ThemedText>
             <View style={styles.cardFooter}>
               <View style={styles.editRow}>
                 <IconSymbol name="pencil" size={13} tintColor={c.tint} />
@@ -449,10 +453,12 @@ export function RatingBar({
             </View>
           </Pressable>
         ) : (
-          <Pressable onPress={startEditing}>
-            <ThemedText type="small" themeColor="tint" style={styles.link}>
-              ＋ Add review
-            </ThemedText>
+          <Pressable
+            onPress={startEditing}
+            style={[styles.write, { backgroundColor: c.backgroundSelected }]}
+            accessibilityRole="button">
+            <IconSymbol name="pencil" size={16} tintColor={c.text} />
+            <ThemedText type="smallBold">Write a review</ThemedText>
           </Pressable>
         ))}
     </View>
@@ -509,12 +515,11 @@ const styles = StyleSheet.create({
   numTextOn: { color: AccentText },
   review: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: 16,
     padding: Spacing.three,
-    minHeight: 64,
+    minHeight: 96,
     textAlignVertical: 'top',
   },
-  reviewText: { lineHeight: 21 },
   reviewCard: {
     borderRadius: 18,
     padding: Spacing.three,
@@ -534,12 +539,19 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   saveBtn: {
     alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: 20,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: ACTIVE,
+    backgroundColor: ACTIVE,
   },
   busy: { opacity: 0.6 },
-  link: { marginTop: Spacing.half },
+  write: {
+    minHeight: 44,
+    borderRadius: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+  },
 });

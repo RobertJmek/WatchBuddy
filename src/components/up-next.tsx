@@ -7,6 +7,7 @@ import Animated, { FadeIn, LinearTransition, ZoomIn, ZoomOut } from 'react-nativ
 
 import { IconSymbol } from '@/components/icon-symbol';
 import { PressScale } from '@/components/press-scale';
+import { Progress } from '@/components/progress';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Accent, AccentText, PlaceholderBg, Spacing } from '@/constants/theme';
@@ -15,7 +16,7 @@ import { hapticFailure, hapticSuccess, hapticUndo } from '@/lib/haptics';
 import { keys } from '@/lib/keys';
 import { openTitle } from '@/lib/navigation';
 import { imageUrl } from '@/lib/tmdb';
-import { logEpisodeWatch, removeOneEpisodeWatch } from '@/lib/watches';
+import { getShowProgress, logEpisodeWatch, removeOneEpisodeWatch } from '@/lib/watches';
 import { getYourWeek, type UpNext as Episode, type YourWeek } from '@/lib/your-week';
 
 const CARD_GAP = 12;
@@ -135,6 +136,14 @@ export function UpNext({
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { items, pending, lastLogged, log, undo } = useEpisodeLog();
+  const ids = items.map((u) => u.title_id).sort();
+  const { data: progress } = useQuery({
+    // Under `seriesPasses`, so every log and undo of an episode refreshes it.
+    queryKey: [...keys.seriesPasses(), 'progress', ...ids],
+    queryFn: () => getShowProgress(ids),
+    enabled: ids.length > 0,
+    placeholderData: (old) => old,
+  });
   if (items.length === 0) return null;
   const cardWidth = width - side * 2 - (items.length === 1 ? 0 : 40);
 
@@ -161,6 +170,7 @@ export function UpNext({
             <Card
               episode={u}
               width={cardWidth}
+              progress={progress?.[u.title_id]}
               busy={pending.has(u.episode_id)}
               logged={prev && prev.episode_id !== u.episode_id ? prev : undefined}
               onLog={() => log(u)}
@@ -179,6 +189,7 @@ export function UpNext({
 function Card({
   episode: u,
   width,
+  progress,
   busy,
   logged,
   onLog,
@@ -187,6 +198,8 @@ function Card({
 }: {
   episode: Episode;
   width: number;
+  /** Unknown until it loads; the card shows without it. */
+  progress: { watched: number; total: number } | undefined;
   busy: boolean;
   /** The episode logged just before this one: what Undo takes back. */
   logged: Episode | undefined;
@@ -222,6 +235,19 @@ function Card({
               {u.episode_name ? `${episodeCode(u)} · ${u.episode_name}` : episodeCode(u)}
             </ThemedText>
           </Animated.View>
+          {/* Its height is there from the start, so the card doesn't jump. */}
+          <View style={styles.progress}>
+            {progress && progress.total > 0 && (
+              <>
+                <View style={styles.bar}>
+                  <Progress share={progress.watched / progress.total} />
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {progress.watched} of {progress.total}
+                </ThemedText>
+              </>
+            )}
+          </View>
         </View>
       </PressScale>
       <View style={styles.actions}>
@@ -269,6 +295,8 @@ const styles = StyleSheet.create({
     backgroundColor: PlaceholderBg,
   },
   text: { paddingHorizontal: Spacing.two, paddingTop: 12, gap: Spacing.half },
+  progress: { height: 24, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bar: { flex: 1 },
   actions: { flexDirection: 'row', gap: Spacing.two },
   logWrap: { flex: 1 },
   log: {

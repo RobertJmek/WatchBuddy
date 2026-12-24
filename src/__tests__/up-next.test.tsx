@@ -27,7 +27,11 @@ jest.mock('@/lib/library', () => ({
       },
     ]),
 }));
-jest.mock('@/lib/watches', () => ({ logEpisodeWatch: jest.fn(), removeOneEpisodeWatch: jest.fn() }));
+jest.mock('@/lib/watches', () => ({
+  logEpisodeWatch: jest.fn(),
+  removeOneEpisodeWatch: jest.fn(),
+  getShowProgress: () => Promise.resolve({ t1: { watched: 4, total: 73 } }),
+}));
 jest.mock('@/lib/your-week', () => ({ ...jest.requireActual('@/lib/your-week'), getYourWeek: jest.fn() }));
 
 const ep = (n: number): UpNext => ({
@@ -62,6 +66,10 @@ describe.each([
     expect(hapticSuccess).toHaveBeenCalledTimes(1);
     expect(logEpisodeWatch).toHaveBeenCalledWith('e5', 't1');
     expect(await screen.findByLabelText('Log S1 E6 of Game of Thrones')).toBeTruthy();
+  });
+
+  it('says how far into the show you are', async () => {
+    expect(await screen.findByText('4 of 73')).toBeTruthy();
   });
 
   it('says Logged while it saves, and a second press logs nothing more', async () => {

@@ -40,6 +40,51 @@ export async function getEpisodeWatchCounts(
   return counts;
 }
 
+/** How many episodes a show has, Specials left out; TMDB's own total when no season says. */
+export function episodeTotal(
+  seasons: { season_number: number; episode_count: number | null }[],
+  fallback: number | null,
+): number {
+  const sum = seasons.reduce(
+    (n, s) => n + (s.season_number >= 1 ? (s.episode_count ?? 0) : 0),
+    0,
+  );
+  return sum || (fallback ?? 0);
+}
+
+/**
+ * How far the viewer is into each show: episodes seen at least once out of all
+ * of them, Specials left out of both. Plain data (not a Map): it is persisted.
+ */
+export async function getShowProgress(
+  titleIds: string[],
+): Promise<Record<string, { watched: number; total: number }>> {
+  if (titleIds.length === 0) return {};
+  const [titles, rows] = await Promise.all([
+    supabase
+      .from('titles')
+      .select('id, number_of_episodes, seasons(season_number, episode_count)')
+      .in('id', titleIds),
+    selectAllMine<{ title_id: string; episode_id: string }>(
+      'episode_watches',
+      'title_id, episode_id, episode:episodes!inner(season_number)',
+      (q) => q.in('title_id', titleIds).gte('episode.season_number', 1).order('id'),
+    ),
+  ]);
+  if (titles.error) throw titles.error;
+  const seen = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!seen.has(r.title_id)) seen.set(r.title_id, new Set());
+    seen.get(r.title_id)!.add(r.episode_id);
+  }
+  return Object.fromEntries(
+    (titles.data ?? []).map((t) => [
+      t.id,
+      { watched: seen.get(t.id)?.size ?? 0, total: episodeTotal(t.seasons, t.number_of_episodes) },
+    ]),
+  );
+}
+
 /** When the viewer last watched any episode of a series, or null. */
 export async function getLastEpisodeWatchAt(titleId: string): Promise<string | null> {
   const { q } = await selectMine('episode_watches', 'watched_at');
